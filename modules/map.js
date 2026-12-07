@@ -63,8 +63,9 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
+  loadRedEstatica();     // Red base siempre visible (offline)
   loadAdifStations();
-  loadAdifLines();
+  loadAdifLines();       // Mejora con datos OSM si Overpass responde
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)
@@ -568,7 +569,83 @@ out geom;`;
   }
 
   // Todos los mirrors fallaron
-  console.warn('Todos los mirrors Overpass fallaron, sin líneas en mapa');
+  console.warn('Todos los mirrors Overpass fallaron, cargando red estática');
+  loadRedEstatica();
+}
+
+function loadRedEstatica() {
+  // Red ferroviaria española con coordenadas reales (fallback offline)
+  const lineas = [
+    // AVE - Alta Velocidad (rojo)
+    { n:'AVE Madrid–Barcelona', c:'#e53e3e', w:3, p:[
+      [40.4068,-3.6889],[40.5344,-3.3582],[40.7200,-2.8800],[41.1700,-1.8900],
+      [41.6553,-0.9044],[41.5200,-0.2800],[41.3240,1.3521],[41.1194,1.2502],[41.3796,2.1407]]},
+    { n:'AVE Madrid–Sevilla', c:'#e53e3e', w:3, p:[
+      [40.4068,-3.6889],[39.8679,-4.0286],[39.4653,-3.7016],[38.9893,-3.9306],
+      [38.6865,-4.1086],[37.8942,-4.7873],[37.5442,-5.4521],[37.3925,-5.9754]]},
+    { n:'AVE Madrid–Valencia', c:'#e53e3e', w:3, p:[
+      [40.4068,-3.6889],[39.9834,-3.9256],[39.7500,-3.5000],[39.6900,-3.3200],
+      [39.5800,-1.8600],[39.4712,-0.3772]]},
+    { n:'AVE Madrid–Málaga', c:'#e53e3e', w:3, p:[
+      [40.4068,-3.6889],[38.9893,-3.9306],[38.6865,-4.1086],[37.8942,-4.7873],
+      [37.3600,-4.9600],[36.7137,-4.4300]]},
+    { n:'AVE Madrid–Valladolid', c:'#e53e3e', w:2.5, p:[
+      [40.4719,-3.6827],[40.5500,-3.9800],[40.6762,-4.1230],[41.0500,-4.5500],[41.6511,-4.7290]]},
+    { n:'AVE Córdoba–Málaga', c:'#e53e3e', w:2.5, p:[
+      [37.8942,-4.7873],[37.5500,-4.8500],[37.3600,-4.9600],[37.0500,-4.6500],[36.7137,-4.4300]]},
+    { n:'AVE Zaragoza–Huesca', c:'#e53e3e', w:2, p:[
+      [41.6553,-0.9044],[41.9000,-0.6000],[42.1401,-0.4099]]},
+
+    // Larga Distancia (naranja)
+    { n:'Madrid–Bilbao', c:'#ed8936', w:2.5, p:[
+      [40.4719,-3.6827],[41.3480,-3.6951],[42.3439,-3.6967],
+      [42.8471,-2.6719],[43.2563,-2.9224]]},
+    { n:'Madrid–A Coruña', c:'#ed8936', w:2.5, p:[
+      [40.4719,-3.6827],[41.6511,-4.7290],[42.5985,-5.5671],
+      [42.9000,-7.4000],[42.8711,-8.5423],[43.3701,-8.3966]]},
+    { n:'Madrid–Oviedo', c:'#ed8936', w:2.5, p:[
+      [40.4719,-3.6827],[41.6511,-4.7290],[42.5985,-5.5671],
+      [43.0000,-5.7000],[43.3617,-5.8505],[43.5347,-5.6615]]},
+    { n:'Madrid–San Sebastián', c:'#ed8936', w:2.5, p:[
+      [40.4719,-3.6827],[42.3439,-3.6967],[42.8471,-2.6719],
+      [42.8463,-2.1693],[43.3171,-1.9796]]},
+    { n:'Madrid–Salamanca', c:'#ed8936', w:2, p:[
+      [40.4719,-3.6827],[40.6529,-4.6900],[40.9617,-5.6639]]},
+    { n:'Valladolid–Vigo', c:'#ed8936', w:2, p:[
+      [41.6511,-4.7290],[42.0000,-6.5000],[42.2322,-7.8824],[42.2375,-8.7149]]},
+    { n:'Zaragoza–Pamplona', c:'#ed8936', w:2, p:[
+      [41.6553,-0.9044],[42.1740,-1.6420],[42.8187,-1.6459]]},
+
+    // Corredor Mediterráneo / Regional (verde)
+    { n:'Barcelona–Murcia', c:'#48bb78', w:2, p:[
+      [41.3796,2.1407],[41.1194,1.2502],[40.3515,0.4800],[39.9900,0.0300],
+      [39.4712,-0.3772],[38.3454,-0.4826],[37.9870,-1.1300],[37.6008,-0.9926]]},
+    { n:'Sevilla–Cádiz', c:'#48bb78', w:2, p:[
+      [37.3925,-5.9754],[36.9200,-6.1500],[36.7920,-6.3540],[36.5329,-6.2932]]},
+    { n:'Sevilla–Huelva', c:'#48bb78', w:2, p:[
+      [37.3925,-5.9754],[37.3200,-6.5500],[37.2683,-6.9472]]},
+    { n:'Córdoba–Almería', c:'#48bb78', w:2, p:[
+      [37.8942,-4.7873],[37.4300,-4.5600],[37.1800,-3.6100],
+      [37.0000,-2.9500],[36.8451,-2.4659]]},
+    { n:'Barcelona–frontera francesa', c:'#48bb78', w:2, p:[
+      [41.3796,2.1407],[41.5500,2.4500],[41.9794,2.8198],[42.2660,2.9600]]},
+    { n:'Madrid–Toledo', c:'#48bb78', w:1.5, p:[
+      [40.4068,-3.6889],[40.1500,-3.8200],[39.8679,-4.0286]]},
+  ];
+
+  lineas.forEach(l => {
+    L.polyline(l.p, { color: l.c, weight: l.w, opacity: 0.82 })
+      .bindPopup(`<div class="popup-title">🛤️ ${l.n}</div>`)
+      .addTo(layers.lines);
+    // Marcador en cada estación intermedia
+    l.p.forEach(([lat,lng]) => {
+      L.circleMarker([lat,lng], {
+        radius: 3, fillColor: l.c, fillOpacity: 0.9, color: '#0d1117', weight: 1
+      }).addTo(layers.stations);
+    });
+  });
+
+  console.log('Red estática cargada (' + lineas.length + ' líneas)');
   addRailwayLegend();
 }
 
