@@ -105,7 +105,7 @@ async function logout() {
 
 /* ---------- Perfil ---------- */
 async function getProfile(userId, token) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?user_id=eq.${userId}&select=*`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*`, {
     headers: {
       'apikey': SUPABASE_ANON,
       'Authorization': `Bearer ${token || getToken()}`,
