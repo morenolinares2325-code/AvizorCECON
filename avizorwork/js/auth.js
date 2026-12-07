@@ -1,0 +1,225 @@
+/* ==========================================
+   AVIZORCECON — AUTH
+   Login, registro, sesión (Supabase Auth REST)
+   ========================================== */
+
+const AUTH_BASE = () => `${SUPABASE_URL}/auth/v1`;
+
+/* ---------- Sesión ---------- */
+function saveSession(data) {
+  localStorage.setItem('avizor_session', JSON.stringify({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    user: data.user
+  }));
+}
+
+function getSession() {
+  try {
+    const s = localStorage.getItem('avizor_session');
+    return s ? JSON.parse(s) : null;
+  } catch { return null; }
+}
+
+function clearSession() {
+  localStorage.removeItem('avizor_session');
+}
+
+function getCurrentUser() {
+  const s = getSession();
+  return s ? s.user : null;
+}
+
+/* ---------- Login ---------- */
+async function login(email, password) {
+  const res = await fetch(`${AUTH_BASE()}/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error_description || data.msg || 'Error al iniciar sesión');
+
+  saveSession(data);
+
+  // Comprobar si el usuario está aprobado
+  const profile = await getProfile(data.user.id, data.access_token);
+  if (!profile) throw new Error('Perfil no encontrado. Contacta con el administrador.');
+  if (profile.status !== 'approved') {
+    clearSession();
+    if (profile.status === 'pending') throw new Error('Tu solicitud de acceso está pendiente de aprobación.');
+    throw new Error('Acceso no autorizado. Contacta con el administrador.');
+  }
+
+  return { user: data.user, profile };
+}
+
+/* ---------- Registro ---------- */
+async function register(name, dni, email, password) {
+  // Validar DNI básico
+  if (!/^[0-9]{8}[A-Za-z]$/.test(dni)) {
+    throw new Error('DNI inválido. Formato: 12345678A');
+  }
+
+  const res = await fetch(`${AUTH_BASE()}/signup`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      email,
+      password,
+      data: { name, dni }
+    })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error_description || data.msg || 'Error al registrar');
+
+  // Crear perfil en tabla profiles con status=pending
+  if (data.user) {
+    await createProfile(data.user.id, name, dni, email);
+  }
+
+  return data;
+}
+
+/* ---------- Logout ---------- */
+async function logout() {
+  const token = getToken();
+  if (token) {
+    await fetch(`${AUTH_BASE()}/logout`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON,
+        'Authorization': `Bearer ${token}`
+      }
+    }).catch(() => {});
+  }
+  clearSession();
+  window.location.href = 'index.html';
+}
+
+/* ---------- Perfil ---------- */
+async function getProfile(userId, token) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?user_id=eq.${userId}&select=*`, {
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Authorization': `Bearer ${token || getToken()}`,
+    }
+  });
+  const data = await res.json();
+  return Array.isArray(data) && data.length > 0 ? data[0] : null;
+}
+
+async function createProfile(userId, name, dni, email) {
+  await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      user_id: userId,
+      name,
+      dni,
+      email,
+      role: 'operator',
+      status: 'pending'
+    })
+  });
+}
+
+/* ---------- Guard de ruta ---------- */
+async function requireAuth() {
+  const session = getSession();
+  if (!session || !session.access_token) {
+    window.location.href = 'index.html';
+    return null;
+  }
+  // Verificar token no expirado (simple check)
+  try {
+    const payload = JSON.parse(atob(session.access_token.split('.')[1]));
+    if (payload.exp * 1000 < Date.now()) {
+      clearSession();
+      window.location.href = 'index.html';
+      return null;
+    }
+  } catch {}
+  return session;
+}
+
+/* ---------- Listeners en la página de login ---------- */
+if (document.getElementById('loginForm')) {
+  // Tabs
+  document.querySelectorAll('.auth-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.tab === 'login' ? 'loginForm' : 'registerForm').classList.add('active');
+    });
+  });
+
+  // Login form
+  document.getElementById('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('loginMsg');
+    const btn = e.target.querySelector('button[type=submit]');
+    msg.className = 'auth-msg';
+    msg.textContent = 'Verificando...';
+    btn.disabled = true;
+
+    try {
+      await login(
+        document.getElementById('loginEmail').value.trim(),
+        document.getElementById('loginPassword').value
+      );
+      window.location.href = 'app.html';
+    } catch (err) {
+      msg.className = 'auth-msg error';
+      msg.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+
+  // Register form
+  document.getElementById('registerForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const msg = document.getElementById('registerMsg');
+    const btn = e.target.querySelector('button[type=submit]');
+    msg.className = 'auth-msg';
+    msg.textContent = 'Enviando solicitud...';
+    btn.disabled = true;
+
+    try {
+      await register(
+        document.getElementById('regName').value.trim(),
+        document.getElementById('regDNI').value.trim().toUpperCase(),
+        document.getElementById('regEmail').value.trim(),
+        document.getElementById('regPassword').value
+      );
+      msg.className = 'auth-msg success';
+      msg.textContent = 'Solicitud enviada. Revisa tu email y espera la aprobación del administrador.';
+      e.target.reset();
+    } catch (err) {
+      msg.className = 'auth-msg error';
+      msg.textContent = err.message;
+    }
+    btn.disabled = false;
+  });
+
+  // Si ya está logado, ir directo a la app
+  (async () => {
+    const session = getSession();
+    if (session) {
+      try {
+        const payload = JSON.parse(atob(session.access_token.split('.')[1]));
+        if (payload.exp * 1000 > Date.now()) window.location.href = 'app.html';
+      } catch {}
+    }
+  })();
+}

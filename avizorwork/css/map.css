@@ -1,0 +1,183 @@
+/* ==========================================
+   AVIZORCECON — MAP CSS
+   ========================================== */
+
+#mainMap {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  background: #0d1117;
+}
+
+/* Override Leaflet defaults for dark theme */
+.leaflet-container {
+  background: #0d1117 !important;
+  font-family: 'Inter', system-ui, sans-serif !important;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid #30363d !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+}
+.leaflet-control-zoom a {
+  background: #161b22 !important;
+  color: #8b949e !important;
+  border-color: #30363d !important;
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  font-size: 16px !important;
+}
+.leaflet-control-zoom a:hover {
+  background: #21262d !important;
+  color: #e6edf3 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(13,17,23,0.75) !important;
+  color: #484f58 !important;
+  font-size: 10px !important;
+  backdrop-filter: blur(4px);
+}
+.leaflet-control-attribution a { color: #58a6ff !important; }
+
+/* Train markers */
+.train-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+.train-marker:hover { transform: scale(1.2); }
+.train-marker.on-time {
+  background: #0d2b1a;
+  border-color: #3fb950;
+  color: #3fb950;
+}
+.train-marker.delay-low {
+  background: #2b1f0a;
+  border-color: #d29922;
+  color: #d29922;
+}
+.train-marker.delay-high {
+  background: #2b0f0f;
+  border-color: #f85149;
+  color: #f85149;
+}
+.train-marker.no-data {
+  background: #1c2128;
+  border-color: #484f58;
+  color: #484f58;
+}
+
+/* Station markers */
+.station-marker {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #58a6ff;
+  border: 2px solid #0d2149;
+  box-shadow: 0 0 0 1px #1a56db;
+}
+.station-marker.major {
+  width: 14px;
+  height: 14px;
+  background: #e6edf3;
+  border-color: #1a56db;
+  box-shadow: 0 0 0 2px #1a56db;
+}
+
+/* Event / incident markers */
+.event-marker {
+  font-size: 22px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.6));
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.event-marker:hover { transform: scale(1.2); }
+
+/* Popups */
+.leaflet-popup-content-wrapper {
+  background: #161b22 !important;
+  border: 1px solid #30363d !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.6) !important;
+  color: #e6edf3 !important;
+  padding: 0 !important;
+}
+.leaflet-popup-content {
+  margin: 0 !important;
+  padding: 14px 16px !important;
+  min-width: 200px;
+}
+.leaflet-popup-tip {
+  background: #161b22 !important;
+}
+.leaflet-popup-close-button {
+  color: #8b949e !important;
+  font-size: 18px !important;
+  top: 8px !important;
+  right: 8px !important;
+}
+.leaflet-popup-close-button:hover { color: #e6edf3 !important; }
+
+.popup-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: #e6edf3;
+}
+.popup-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.popup-label { color: #8b949e; }
+.popup-value { color: #e6edf3; font-weight: 500; }
+.popup-value.on-time { color: #3fb950; }
+.popup-value.delayed { color: #d29922; }
+.popup-value.incident { color: #f85149; }
+
+.popup-divider {
+  height: 1px;
+  background: #30363d;
+  margin: 8px 0;
+}
+
+/* Tooltips */
+.leaflet-tooltip {
+  background: #161b22 !important;
+  border: 1px solid #30363d !important;
+  color: #8b949e !important;
+  font-size: 11px !important;
+  padding: 4px 8px !important;
+  border-radius: 4px !important;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4) !important;
+}
+.leaflet-tooltip::before { border-top-color: #30363d !important; }
+
+/* Infrastructure markers */
+.infra-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 14px;
+  border: 1px solid #30363d;
+  background: #161b22;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+}

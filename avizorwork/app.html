@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AvizorCECON — Centro de Coordinación y Control de Emergencias</title>
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/map.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="app-page">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">
+        <!-- Renfe galleta pequeña -->
+        <svg width="30" height="30" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="26" cy="26" r="26" fill="#E30613"/>
+          <text x="26" y="30" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900"
+                font-size="11" letter-spacing="-0.5" fill="white">renfe</text>
+          <rect x="8" y="13" width="36" height="3" rx="1.5" fill="white"/>
+          <rect x="8" y="36" width="36" height="3" rx="1.5" fill="white"/>
+        </svg>
+        <div class="logo-text">
+          <span class="logo-name">AvizorCECON</span>
+          <span class="logo-sub">CECON · 24h</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- NAV MODULES -->
+    <nav class="topbar-nav">
+      <button class="nav-btn active" data-module="map">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>
+        Mapa Ferroviario
+      </button>
+      <button class="nav-btn" data-module="incidents">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Informes
+      </button>
+      <button class="nav-btn" data-module="operations">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Operativa del día
+      </button>
+      <button class="nav-btn" data-module="assistant">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Asistente IA
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="status-indicator">
+        <span class="status-dot online"></span>
+        <span id="currentUser">Operador</span>
+      </div>
+      <button id="adminBtn" class="btn-icon" title="Panel admin" style="display:none">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+      </button>
+      <button id="logoutBtn" class="btn-icon" title="Cerrar sesión">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+      <a href="#" class="legal-link" id="openLegalBtn" title="Aviso legal y confidencialidad">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Legal
+      </a>
+    </div>
+  </header>
+
+  <!-- LIVE STATUS BAR -->
+  <div class="live-bar" id="liveBar">
+    <div class="live-dot" id="liveDot"></div>
+    <span class="live-label" id="liveLabel">EN DIRECTO</span>
+    <span class="live-clock" id="liveClock">--:--:--</span>
+    <span>·</span>
+    <span>Actualización cada <strong>15 s</strong></span>
+    <span class="live-refresh" id="liveRefreshInfo">Último refresco: <strong id="liveLastRefresh">—</strong></span>
+    <span>·</span>
+    <span>Trenes activos: <strong class="live-trains-count" id="liveTrainsCount">—</strong></span>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="app-main">
+
+    <!-- MODULE 1: MAP -->
+    <section id="mod-map" class="module active">
+      <div class="map-layout">
+
+        <!-- Left panel: controls -->
+        <aside class="map-sidebar">
+          <div class="sidebar-section">
+            <h3>Capas del mapa</h3>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerLines" checked>
+              <span class="toggle-track"></span>
+              <span>Líneas ferroviarias</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerStations" checked>
+              <span class="toggle-track"></span>
+              <span>Estaciones</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerTrains" checked>
+              <span class="toggle-track"></span>
+              <span>Trenes en circulación</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerIncidents">
+              <span class="toggle-track"></span>
+              <span>Eventos activos</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerWorkshops">
+              <span class="toggle-track"></span>
+              <span>Talleres / Naves</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="layerSubstations">
+              <span class="toggle-track"></span>
+              <span>Subestaciones</span>
+            </label>
+          </div>
+
+          <div class="sidebar-section">
+            <h3>Añadir evento</h3>
+            <div class="event-buttons">
+              <button class="event-btn" data-type="guard" title="Vigilante">👮</button>
+              <button class="event-btn" data-type="fire" title="Incendio">🔥</button>
+              <button class="event-btn" data-type="medical" title="Médico">🚑</button>
+              <button class="event-btn" data-type="accident" title="Accidente">⚠️</button>
+              <button class="event-btn" data-type="custody" title="Custodia">🔒</button>
+              <button class="event-btn" data-type="stop" title="Tren detenido">🛑</button>
+            </div>
+            <p class="hint">Selecciona un icono y haz click en el mapa</p>
+          </div>
+
+          <div class="sidebar-section">
+            <h3>Buscar PK / Estación</h3>
+            <input type="text" id="pkSearch" placeholder="Ej: PK 45.3 o Atocha" class="search-input">
+            <button class="btn-secondary" id="pkSearchBtn">Buscar</button>
+          </div>
+
+          <!-- Train status legend -->
+          <div class="sidebar-section">
+            <h3>Estado trenes</h3>
+            <div class="legend">
+              <span class="legend-dot green"></span><span>Puntual</span>
+              <span class="legend-dot orange"></span><span>Retraso leve</span>
+              <span class="legend-dot red"></span><span>Retraso / Incidencia</span>
+              <span class="legend-dot gray"></span><span>Sin datos</span>
+            </div>
+          </div>
+
+          <!-- Emergency phone CECON -->
+          <div class="sidebar-section cecon-info">
+            <h3>Emergencias CECON</h3>
+            <div class="cecon-phone"><span>🚨 CECON</span><strong>222</strong></div>
+            <div class="cecon-phone"><span>📞 Emergencias</span><strong>112</strong></div>
+          </div>
+        </aside>
+
+        <!-- Map container -->
+        <div class="map-wrapper">
+          <div id="mainMap"></div>
+
+          <!-- Panel de alertas de trenes -->
+          <div class="train-alert-box" id="trainAlertBox">
+            <div class="train-alert-header">
+              <span>🚨 Alertas de circulación</span>
+              <button class="btn-icon" id="closeAlertBox" style="font-size:14px;padding:0 4px;" title="Cerrar">✕</button>
+            </div>
+            <div class="train-alert-list" id="trainAlertList"></div>
+          </div>
+
+          <!-- Feed strip at bottom -->
+          <div class="feed-strip">
+            <div class="feed-tabs">
+              <button class="feed-tab active" data-feed="inforenfe">@InfoRenfe</button>
+              <button class="feed-tab" data-feed="infoadif">@InfoADIF</button>
+              <button class="feed-tab" data-feed="hash">#Cercanías</button>
+            </div>
+            <div class="feed-content" id="feedContent">
+              <div class="feed-loading">Cargando tweets...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 2: INCIDENTS -->
+    <section id="mod-incidents" class="module">
+      <div class="module-layout">
+        <div class="module-header">
+          <h2>Informes de incidencias</h2>
+          <button class="btn-primary" id="newIncidentBtn">+ Nuevo informe</button>
+        </div>
+
+        <div class="incidents-layout">
+          <!-- Form -->
+          <div class="incident-form-panel" id="incidentFormPanel">
+            <h3>Generar informe</h3>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Vigilante</label>
+                <input type="text" id="incGuard" placeholder="Nombre y apellidos">
+              </div>
+              <div class="form-group">
+                <label>Fecha y hora</label>
+                <input type="datetime-local" id="incDateTime">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Tipo de incidencia</label>
+                <select id="incType">
+                  <option value="">Seleccionar...</option>
+                  <option value="delay">Descubierto / Retraso</option>
+                  <option value="absence">Ausencia</option>
+                  <option value="incident">Incidencia en servicio</option>
+                  <option value="injury">Lesión / Baja</option>
+                  <option value="altercation">Altercado / Seguridad</option>
+                  <option value="alarm">Alarma Integra</option>
+                  <option value="other">Otro</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Puesto / Servicio</label>
+                <input type="text" id="incPost" placeholder="Ej: Atocha P-3">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Descripción</label>
+              <textarea id="incDescription" rows="4" placeholder="Descripción detallada de la incidencia..."></textarea>
+            </div>
+            <div class="form-group">
+              <label>Texto generado para informe</label>
+              <textarea id="incGenerated" rows="5" class="generated-text" readonly placeholder="Se generará automáticamente al pulsar 'Generar texto'..."></textarea>
+            </div>
+            <div class="form-actions">
+              <button class="btn-secondary" id="generateBtn">Generar texto</button>
+              <button class="btn-primary" id="saveIncidentBtn">Guardar informe</button>
+              <button class="btn-icon" id="copyIncidentBtn" title="Copiar texto">📋</button>
+            </div>
+          </div>
+
+          <!-- List -->
+          <div class="incident-list-panel">
+            <h3>Informes recientes</h3>
+            <div class="filter-row">
+              <input type="text" id="incSearch" placeholder="Buscar..." class="search-input">
+              <select id="incFilter">
+                <option value="">Todos</option>
+                <option value="delay">Descubiertos</option>
+                <option value="absence">Ausencias</option>
+                <option value="incident">Incidencias</option>
+                <option value="alarm">Alarmas</option>
+              </select>
+            </div>
+            <div id="incidentList" class="incident-list">
+              <p class="empty-state">No hay informes guardados aún.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 3: OPERATIONS -->
+    <section id="mod-operations" class="module">
+      <div class="module-layout">
+        <div class="module-header">
+          <h2>Operativa del día</h2>
+          <button class="btn-primary" id="addOpBtn">+ Añadir operativa</button>
+        </div>
+
+        <div class="ops-layout">
+          <!-- Date selector -->
+          <aside class="ops-sidebar">
+            <h3>Fecha</h3>
+            <input type="date" id="opsDate" class="date-picker">
+            <div id="opsDayList" class="ops-day-list">
+              <!-- Days with content appear here -->
+            </div>
+          </aside>
+
+          <!-- Content area -->
+          <div class="ops-content">
+            <div id="opsView">
+              <div class="empty-state-large">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="1.5"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <p>Selecciona una fecha para ver la operativa</p>
+                <p class="hint">o añade una nueva operativa para hoy</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Add operativa modal -->
+        <div id="addOpModal" class="modal hidden">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h3>Añadir operativa</h3>
+              <button class="modal-close" id="closeOpModal">✕</button>
+            </div>
+            <div class="form-group">
+              <label>Fecha</label>
+              <input type="date" id="opDate">
+            </div>
+            <div class="form-group">
+              <label>Título / Descripción corta</label>
+              <input type="text" id="opTitle" placeholder="Ej: Operativa Semana Santa Madrid">
+            </div>
+            <div class="form-group">
+              <label>Contenido de la operativa (personal, servicios, instrucciones)</label>
+              <textarea id="opContent" rows="12" placeholder="Pega aquí el contenido de la operativa..."></textarea>
+            </div>
+            <div class="form-actions">
+              <button class="btn-secondary" id="cancelOpBtn">Cancelar</button>
+              <button class="btn-primary" id="saveOpBtn">Guardar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 4: AI ASSISTANT -->
+    <section id="mod-assistant" class="module">
+      <div class="module-layout">
+        <div class="assistant-layout">
+          <!-- Chat -->
+          <div class="chat-panel">
+            <div class="chat-header">
+              <div class="chat-status">
+                <span class="status-dot online"></span>
+                <strong>Asistente IA — CECON</strong>
+              </div>
+              <span class="chat-subtitle">Especializado en normativa ferroviaria, seguridad privada y alarmas Integra</span>
+            </div>
+
+            <div id="chatMessages" class="chat-messages">
+              <div class="chat-msg assistant">
+                <div class="msg-bubble">
+                  Hola, soy el asistente del CECON (Centro de Coordinación y Control de Emergencias de Renfe). Tengo conocimiento sobre:<br><br>
+                  • <strong>Normativa ferroviaria</strong> y protocolos de incidencias<br>
+                  • <strong>Seguridad privada</strong> — Ley 5/2014 y reglamentos<br>
+                  • <strong>Alarmas Integra</strong> — códigos, zonas, tipos de evento<br>
+                  • <strong>Teléfonos de emergencia</strong> — CECON 222, Emergencias 112<br>
+                  • <strong>Procedimientos de actuación</strong> ante emergencias ferroviarias<br><br>
+                  ¿En qué puedo ayudarte?
+                </div>
+              </div>
+            </div>
+
+            <div class="chat-input-row">
+              <input type="text" id="chatInput" placeholder="Escribe tu consulta...">
+              <button class="btn-primary" id="sendChatBtn">Enviar</button>
+            </div>
+          </div>
+
+          <!-- Quick queries sidebar -->
+          <aside class="assistant-sidebar">
+            <h3>Consultas rápidas</h3>
+            <button class="quick-btn" data-query="¿Cuál es el protocolo de actuación ante una avería de tren en vía?">🚂 Avería en vía</button>
+            <button class="quick-btn" data-query="¿Qué debo hacer ante una evacuación de tren?">🚨 Evacuación de tren</button>
+            <button class="quick-btn" data-query="Código de alarma Integra: tamper en zona 1. ¿Qué significa y cómo actuar?">🔔 Código alarma Integra</button>
+            <button class="quick-btn" data-query="¿Cuáles son los teléfonos de emergencia ferroviaria? CECON, 112 y otros.">📞 Teléfonos emergencia</button>
+            <button class="quick-btn" data-query="Procedimiento ante persona en la vía ferroviaria">⚠️ Persona en vía</button>
+            <button class="quick-btn" data-query="¿Qué dice la Ley de Seguridad Privada 5/2014 sobre uso de la fuerza?">⚖️ Ley Seg. Privada</button>
+            <button class="quick-btn" data-query="Protocolo de incendio en estación ferroviaria">🔥 Incendio en estación</button>
+            <button class="quick-btn" data-query="¿Cómo actuar ante un paquete sospechoso en estación?">📦 Paquete sospechoso</button>
+
+            <div class="sidebar-divider"></div>
+            <h3>Contexto IA</h3>
+            <div class="context-tags">
+              <span class="ctx-tag active">Reglamento Ferroviario</span>
+              <span class="ctx-tag active">Ley Seg. Privada</span>
+              <span class="ctx-tag active">Alarmas Integra</span>
+              <span class="ctx-tag active">Emergencias CECON</span>
+              <span class="ctx-tag">Manual Adif</span>
+            </div>
+            <p class="hint">Puedes añadir más documentos desde el panel de administración</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Admin panel (hidden, only for admin role) -->
+  <div id="adminPanel" class="admin-overlay hidden">
+    <div class="admin-content">
+      <div class="admin-header">
+        <h2>Panel de administración — CECON</h2>
+        <button id="closeAdminBtn">✕</button>
+      </div>
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-atab="users">Usuarios</button>
+        <button class="admin-tab" data-atab="retention">Retención de datos</button>
+        <button class="admin-tab" data-atab="context">Contexto IA</button>
+      </div>
+      <div id="adminUsers" class="admin-section active">
+        <table class="admin-table">
+          <thead><tr><th>Nombre</th><th>DNI</th><th>Email</th><th>Rol</th><th>Estado</th><th>Acciones</th></tr></thead>
+          <tbody id="usersTableBody"></tbody>
+        </table>
+      </div>
+      <div id="adminRetention" class="admin-section">
+        <h3>Auto-eliminación de datos</h3>
+        <div class="retention-row">
+          <span>Informes de incidencias</span>
+          <select id="retIncidents">
+            <option value="7">7 días</option>
+            <option value="15" selected>15 días</option>
+            <option value="30">30 días</option>
+          </select>
+        </div>
+        <div class="retention-row">
+          <span>Operativas del día</span>
+          <select id="retOps">
+            <option value="7">7 días</option>
+            <option value="15">15 días</option>
+            <option value="30" selected>30 días</option>
+          </select>
+        </div>
+        <div class="retention-row">
+          <span>Eventos del mapa</span>
+          <select id="retEvents">
+            <option value="7" selected>7 días</option>
+            <option value="15">15 días</option>
+            <option value="30">30 días</option>
+          </select>
+        </div>
+        <button class="btn-primary" id="saveRetentionBtn">Guardar configuración</button>
+      </div>
+      <div id="adminContext" class="admin-section">
+        <h3>Documentos para el asistente IA</h3>
+        <p class="hint">Sube manuales, protocolos y normativas para enriquecer el contexto del asistente.</p>
+        <div class="form-actions">
+          <input type="file" id="ctxFileInput" accept=".txt,.pdf,.md">
+          <button class="btn-secondary" id="uploadCtxBtn">Subir documento</button>
+        </div>
+        <div id="ctxFileList" class="ctx-file-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================
+       MODAL: AVISO LEGAL Y CONFIDENCIALIDAD
+       ============================================= -->
+  <div class="legal-overlay" id="legalOverlay" style="display:none">
+    <div class="legal-modal">
+      <div class="legal-modal-header">
+        <span class="legal-shield">🛡️</span>
+        <div>
+          <h2>Plataforma de uso profesional restringido</h2>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">AvizorCECON · CECON · Centro de Coordinación y Control de Emergencias de Renfe</div>
+        </div>
+      </div>
+      <div class="legal-modal-body">
+
+        <div class="legal-section">
+          <h3>Quiénes somos y para qué sirve esto</h3>
+          <p>Esta plataforma es una herramienta de apoyo operativo para el personal del <strong>CECON (Centro de Coordinación y Control de Emergencias de Renfe)</strong>, de acceso exclusivo a operadores y coordinadores de seguridad habilitados.</p>
+          <p>Centraliza información de circulaciones, incidencias, operativa diaria y comunicaciones internas para facilitar la coordinación 24h. No es una herramienta pública ni accesible desde fuera de la organización.</p>
+        </div>
+
+        <div class="legal-section">
+          <h3>Acceso personal e intransferible</h3>
+          <p>Cada acceso está vinculado a un operador identificado con nombre, DNI y correo verificado. Las credenciales son <strong>personales e intransferibles</strong>. El acceso requiere aprobación previa del administrador del CECON.</p>
+          <p>No compartir usuario ni contraseña. En caso de sospecha de acceso no autorizado, comunicarlo de inmediato al administrador.</p>
+        </div>
+
+        <div class="legal-section">
+          <h3>Confidencialidad — lo que ya sabes como profesional</h3>
+          <p>Como personal de seguridad privada en entorno ferroviario, ya asumiste en tu habilitación profesional el <strong>deber de secreto</strong> que establece la <strong>Ley 5/2014 de Seguridad Privada (art. 30)</strong>: toda la información conocida en el ejercicio de las funciones es confidencial y no puede usarse para fines distintos a los del servicio.</p>
+          <div class="legal-highlight">
+            Este deber es indefinido: se mantiene incluso después de cesar en el servicio o cambiar de empresa.
+          </div>
+          <p>La información operativa de circulaciones e instalaciones está protegida adicionalmente por la <strong>Ley 38/2015 del Sector Ferroviario</strong> y el <strong>Reglamento General de Circulación Ferroviaria</strong>.</p>
+        </div>
+
+        <div class="legal-section">
+          <h3>Protección de datos personales</h3>
+          <p>Los datos gestionados en la plataforma (nombres, DNI, contactos de vigilantes y operadores) están sujetos al <strong>RGPD (Reglamento UE 2016/679)</strong> y la <strong>LOPDGDD (LO 3/2018)</strong>. Se tratan exclusivamente para la coordinación operativa del CECON.</p>
+          <p>No se deben exportar, copiar ni transmitir datos de personas a sistemas o dispositivos externos sin autorización del responsable del tratamiento.</p>
+        </div>
+
+        <div class="legal-section">
+          <h3>Trazabilidad de accesos</h3>
+          <p>Todos los accesos y acciones en la plataforma quedan registrados (usuario, hora, operación). Este registro existe como respaldo para el propio equipo y la organización, no como mecanismo de vigilancia del personal. Es la misma trazabilidad habitual en cualquier herramienta corporativa.</p>
+        </div>
+
+        <div class="legal-section">
+          <h3>Referencia normativa</h3>
+          <ul>
+            <li><strong>Ley 5/2014</strong>, de 4 de abril, de Seguridad Privada — art. 30 (secreto profesional)</li>
+            <li><strong>Ley 38/2015</strong>, del Sector Ferroviario</li>
+            <li><strong>Reglamento (UE) 2016/679</strong> — RGPD</li>
+            <li><strong>Ley Orgánica 3/2018</strong> — LOPDGDD</li>
+          </ul>
+          <p style="color:var(--text-muted);font-size:12px;margin-top:12px;">AvizorCECON v1.0 · CECON · Renfe Operadora · Diciembre 2024<br>Plataforma de gestión interna — no indexada, no pública.</p>
+        </div>
+
+      </div>
+      <div class="legal-modal-footer">
+        <span>🔒 Uso restringido a personal del CECON habilitado</span>
+        <button class="btn-primary" id="closeLegalBtn">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+  <script src="modules/map.js"></script>
+  <script src="modules/incidents.js"></script>
+  <script src="modules/operations.js"></script>
+  <script src="modules/assistant.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Secretos — NUNCA subir al repositorio
+.env
+.env.local
+*.env
+
+# Dependencias (si se añaden en el futuro)
+node_modules/
+.npm/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDEs
+.vscode/settings.json
+.idea/
+
+# Logs
+*.log
+
+# Archivos temporales
+*.tmp
+*.bak

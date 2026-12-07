@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AvizorCECON — Acceso</title>
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="auth-page">
+
+  <div class="auth-container">
+    <div class="auth-brand">
+      <div class="auth-logo">
+        <!-- Renfe "galleta" SVG -->
+        <svg width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="26" cy="26" r="26" fill="#E30613"/>
+          <text x="26" y="32" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900"
+                font-size="13" letter-spacing="-0.5" fill="white">renfe</text>
+          <!-- Horizontal bar top -->
+          <rect x="8" y="14" width="36" height="3.5" rx="1.75" fill="white"/>
+          <!-- Horizontal bar bottom -->
+          <rect x="8" y="34.5" width="36" height="3.5" rx="1.75" fill="white"/>
+        </svg>
+      </div>
+      <h1>AvizorCECON</h1>
+      <p>CECON · Centro de Seguridad de Renfe</p>
+    </div>
+
+    <div class="auth-card">
+      <!-- Tabs -->
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-tab="login">Iniciar sesión</button>
+        <button class="auth-tab" data-tab="register">Solicitar acceso</button>
+      </div>
+
+      <!-- Login -->
+      <form id="loginForm" class="auth-form active">
+        <div class="form-group">
+          <label>Correo electrónico</label>
+          <input type="email" id="loginEmail" placeholder="operador@renfe.es" required>
+        </div>
+        <div class="form-group">
+          <label>Contraseña</label>
+          <input type="password" id="loginPassword" placeholder="••••••••" required>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Acceder</button>
+        </div>
+        <div id="loginMsg" class="auth-msg"></div>
+      </form>
+
+      <!-- Register -->
+      <form id="registerForm" class="auth-form">
+        <div class="form-group">
+          <label>Nombre completo</label>
+          <input type="text" id="regName" placeholder="Juan García López" required>
+        </div>
+        <div class="form-group">
+          <label>DNI</label>
+          <input type="text" id="regDNI" placeholder="12345678A" maxlength="9" required>
+        </div>
+        <div class="form-group">
+          <label>Correo electrónico</label>
+          <input type="email" id="regEmail" placeholder="operador@renfe.es" required>
+        </div>
+        <div class="form-group">
+          <label>Contraseña</label>
+          <input type="password" id="regPassword" placeholder="Mínimo 8 caracteres" required>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Solicitar acceso</button>
+        </div>
+        <div id="registerMsg" class="auth-msg"></div>
+        <p class="auth-note">Tu solicitud será revisada por el administrador. Recibirás un email de confirmación.</p>
+      </form>
+    </div>
+
+    <p class="auth-footer">Acceso restringido a personal autorizado del CECON</p>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,636 @@
+/* ==========================================
+   AVIZORCECON — MAP MODULE
+   Leaflet + CARTO + Adif WFS + Real-time trains
+   v2 — Interpolación + Alertas + Refresco 15s
+   ========================================== */
+
+let map = null;
+let mapInitialized = false;
+
+// Layers
+const layers = {
+  lines: null,
+  stations: null,
+  trains: null,
+  incidents: null,
+  workshops: null,
+  substations: null
+};
+
+let trainRefreshTimer  = null;
+let interpolationTimer = null;
+let pendingEventType   = null;
+let feedTab            = 'inforenfe';
+let feedData           = { inforenfe: [], infoadif: [], hash: [] };
+
+// Estado de trenes para interpolación y alertas
+// { trainId: { lat, lng, prevLat, prevLng, speed, heading,
+//              lastUpdate, marker, delay, alerted } }
+let trainPositions = {};
+
+// Alertas activas { trainId: { text, ts } }
+let activeAlerts = {};
+
+/* ---------- Init ---------- */
+function initMap() {
+  if (mapInitialized) return;
+  mapInitialized = true;
+
+  map = L.map('mainMap', {
+    center: [40.416, -3.703],
+    zoom: 6,
+    zoomControl: false
+  });
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // CARTO Dark Matter tiles (gratuito, sin API key)
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(map);
+
+  // Grupos de capas
+  layers.lines       = L.layerGroup().addTo(map);
+  layers.stations    = L.layerGroup().addTo(map);
+  layers.trains      = L.layerGroup().addTo(map);
+  layers.incidents   = L.layerGroup();   // off por defecto
+  layers.workshops   = L.layerGroup();   // off por defecto
+  layers.substations = L.layerGroup();   // off por defecto
+
+  loadAdifStations();
+  loadAdifLines();
+  loadRealTimeTrains();
+
+  // Refresco cada 15s (antes 30s)
+  trainRefreshTimer = setInterval(loadRealTimeTrains, 15000);
+
+  // Interpolación suave cada 1s
+  interpolationTimer = setInterval(interpolateTrains, 1000);
+
+  setupLayerToggles();
+  map.on('click', onMapClick);
+
+  document.querySelectorAll('.event-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      pendingEventType = pendingEventType === btn.dataset.type ? null : btn.dataset.type;
+      document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+      if (pendingEventType) btn.classList.add('selected');
+    });
+  });
+
+  document.getElementById('pkSearchBtn')?.addEventListener('click', searchPK);
+  document.getElementById('pkSearch')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') searchPK();
+  });
+
+  document.querySelectorAll('.feed-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.feed-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      feedTab = tab.dataset.feed;
+      renderFeed();
+    });
+  });
+
+  loadFeedData();
+  setInterval(loadFeedData, 60000);
+  loadSavedEvents();
+}
+
+/* ==========================================
+   TRENES EN TIEMPO REAL
+   ========================================== */
+
+async function loadRealTimeTrains() {
+  if (!layers.trains) return;
+
+  try {
+    const url = 'https://tiempo-real.renfe.com/api/v1/trains';
+    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) throw new Error('API no disponible');
+    const data  = await res.json();
+    const trains = Array.isArray(data) ? data : data.trains || data.data || [];
+
+    updateTrainPositions(trains);
+    checkTrainAlerts(trains);
+  } catch {
+    tryGTFSRT();
+  }
+}
+
+/* Actualiza el estado interno trainPositions con los datos frescos de la API
+   y crea/actualiza marcadores en el mapa. */
+function updateTrainPositions(trains) {
+  const now = Date.now();
+  const seen = new Set();
+
+  trains.forEach(t => {
+    if (!t.lat || !t.lng) return;
+    const id = String(t.train_number || t.circulacion || `${t.lat},${t.lng}`);
+    seen.add(id);
+
+    const delay = parseInt(t.delay || t.retraso || 0);
+    const existing = trainPositions[id];
+
+    // Calcular velocidad y rumbo a partir del delta de posición
+    let speed = 0, heading = 0;
+    if (existing) {
+      const dtSec = (now - existing.lastUpdate) / 1000;
+      if (dtSec > 0) {
+        const dLat = t.lat - existing.lat;
+        const dLng = t.lng - existing.lng;
+        // Metros aproximados
+        const dist = Math.sqrt((dLat * 111320) ** 2 + (dLng * 111320 * Math.cos(t.lat * Math.PI / 180)) ** 2);
+        speed   = dist / dtSec;          // m/s
+        heading = Math.atan2(dLng, dLat); // radianes
+      }
+    }
+
+    if (existing) {
+      // Actualizar datos: guardar posición anterior para interpolación
+      trainPositions[id] = {
+        ...existing,
+        prevLat:    existing.lat,
+        prevLng:    existing.lng,
+        lat:        t.lat,
+        lng:        t.lng,
+        speed,
+        heading,
+        lastUpdate: now,
+        delay,
+        raw:        t,
+        progress:   0   // reinicia interpolación hacia nueva pos
+      };
+    } else {
+      // Tren nuevo: crear marcador
+      const marker = createTrainMarker(t, delay);
+      marker.addTo(layers.trains);
+      trainPositions[id] = {
+        prevLat:    t.lat,
+        prevLng:    t.lng,
+        lat:        t.lat,
+        lng:        t.lng,
+        speed,
+        heading,
+        lastUpdate: now,
+        delay,
+        raw:        t,
+        marker,
+        alerted:    false,
+        progress:   1
+      };
+    }
+
+    // Actualizar popup y clase del marcador existente
+    if (trainPositions[id].marker) {
+      updateMarkerStyle(trainPositions[id].marker, t, delay);
+    }
+  });
+
+  // Actualizar barra live con conteo de trenes activos
+  if (typeof updateLiveStatus === 'function') updateLiveStatus(seen.size);
+
+  // Eliminar trenes que ya no están en la respuesta
+  Object.keys(trainPositions).forEach(id => {
+    if (!seen.has(id)) {
+      const p = trainPositions[id];
+      if (p.marker) layers.trains.removeLayer(p.marker);
+      delete trainPositions[id];
+      delete activeAlerts[id];
+    }
+  });
+}
+
+/* Crea un nuevo marcador Leaflet para un tren */
+function createTrainMarker(t, delay) {
+  const cls  = delayClass(delay);
+  const icon = L.divIcon({
+    className: `train-marker ${cls}`,
+    html: '🚂',
+    iconSize:   [22, 22],
+    iconAnchor: [11, 11]
+  });
+  return L.marker([t.lat, t.lng], { icon })
+    .bindPopup(trainPopupHtml(t, delay));
+}
+
+/* Actualiza la clase CSS y el popup de un marcador existente */
+function updateMarkerStyle(marker, t, delay) {
+  const cls = delayClass(delay);
+  const el  = marker.getElement();
+  if (el) {
+    const inner = el.querySelector('.train-marker') || el;
+    inner.className = `train-marker ${cls}`;
+  }
+  marker.setPopupContent(trainPopupHtml(t, delay));
+}
+
+function delayClass(delay) {
+  if (delay > 15) return 'delay-high';
+  if (delay > 0)  return 'delay-low';
+  return 'on-time';
+}
+
+function trainPopupHtml(t, delay) {
+  return `
+    <div class="popup-title">${esc(t.train_number || t.circulacion || 'Tren')}</div>
+    <div class="popup-row"><span class="popup-label">Origen</span><span class="popup-value">${esc(t.origin || t.origen || '-')}</span></div>
+    <div class="popup-row"><span class="popup-label">Destino</span><span class="popup-value">${esc(t.destination || t.destino || '-')}</span></div>
+    <div class="popup-row"><span class="popup-label">Retraso</span><span class="popup-value ${delay > 0 ? 'text-red' : 'text-green'}">${delay > 0 ? `+${delay} min` : 'En hora'}</span></div>
+  `;
+}
+
+/* ==========================================
+   INTERPOLACIÓN DE POSICIÓN (cada 1 segundo)
+   Mueve los marcadores suavemente entre la
+   posición anterior y la nueva, usando dead
+   reckoning cuando no hay datos frescos.
+   ========================================== */
+
+function interpolateTrains() {
+  const now = Date.now();
+
+  Object.values(trainPositions).forEach(p => {
+    if (!p.marker) return;
+
+    const ageSec = (now - p.lastUpdate) / 1000;
+
+    let iLat, iLng;
+
+    if (p.progress < 1) {
+      // Interpolación lineal hacia la posición nueva recibida de la API
+      p.progress = Math.min(1, p.progress + (1000 / 15000)); // avanza 1/15 por segundo
+      iLat = p.prevLat + (p.lat - p.prevLat) * easeInOut(p.progress);
+      iLng = p.prevLng + (p.lng - p.prevLng) * easeInOut(p.progress);
+    } else if (ageSec < 60 && p.speed > 0.5) {
+      // Dead reckoning: extrapolamos a partir de velocidad + rumbo
+      // Máximo 15s de predicción hacia adelante para no alejarnos demasiado
+      const dtSec = Math.min(ageSec, 15);
+      const dist  = p.speed * dtSec; // metros estimados
+      const dLat  = (dist * Math.cos(p.heading)) / 111320;
+      const dLng  = (dist * Math.sin(p.heading)) / (111320 * Math.cos(p.lat * Math.PI / 180));
+      iLat = p.lat + dLat;
+      iLng = p.lng + dLng;
+    } else {
+      // Sin movimiento estimado — mantener última posición conocida
+      iLat = p.lat;
+      iLng = p.lng;
+    }
+
+    // Mover el marcador Leaflet sin redibujar capa completa
+    p.marker.setLatLng([iLat, iLng]);
+  });
+}
+
+/* Función de suavizado ease-in-out para interpolación */
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+/* ==========================================
+   SISTEMA DE ALERTAS DE TRENES
+   ========================================== */
+
+function checkTrainAlerts(trains) {
+  trains.forEach(t => {
+    if (!t.lat || !t.lng) return;
+    const id    = String(t.train_number || t.circulacion || `${t.lat},${t.lng}`);
+    const delay = parseInt(t.delay || t.retraso || 0);
+    const p     = trainPositions[id];
+
+    // Alerta nueva: tren que supera 15 min de retraso y no estaba alertado
+    if (delay > 15 && p && !p.alerted) {
+      const trainName = t.train_number || t.circulacion || 'Tren';
+      const origin    = t.origin || t.origen || '';
+      const dest      = t.destination || t.destino || '';
+      const route     = origin && dest ? ` (${origin}→${dest})` : '';
+
+      showTrainAlert(id, `🚨 ${trainName}${route} — Retraso +${delay} min`);
+      if (p) p.alerted = true;
+
+      // Pulsar el botón de mapa en el nav
+      pulseNavBtn('map');
+    }
+
+    // Limpiar alerta si el tren ya recupera puntualidad
+    if (delay <= 5 && p && p.alerted) {
+      p.alerted = false;
+      delete activeAlerts[id];
+      updateAlertBadge();
+    }
+  });
+}
+
+/* Muestra una alerta de tren: toast + badge en nav + panel lateral */
+function showTrainAlert(trainId, message) {
+  activeAlerts[trainId] = { text: message, ts: Date.now() };
+  updateAlertBadge();
+
+  // Toast de alerta roja
+  showToast(message, 'error');
+
+  // Añadir al panel de alertas del mapa si existe
+  const alertPanel = document.getElementById('trainAlertList');
+  if (alertPanel) {
+    const item = document.createElement('div');
+    item.className = 'train-alert-item';
+    item.dataset.trainId = trainId;
+    item.innerHTML = `
+      <span class="alert-icon">🚨</span>
+      <span class="alert-text">${esc(message.replace('🚨 ', ''))}</span>
+      <span class="alert-time">${new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</span>
+    `;
+    alertPanel.prepend(item);
+
+    // Mantener máximo 20 alertas visibles
+    while (alertPanel.children.length > 20) {
+      alertPanel.removeChild(alertPanel.lastChild);
+    }
+
+    // Mostrar panel si estaba oculto
+    const alertBox = document.getElementById('trainAlertBox');
+    if (alertBox) alertBox.style.display = 'block';
+  }
+}
+
+/* Actualiza el badge de alertas en el botón de nav del mapa */
+function updateAlertBadge() {
+  const count = Object.keys(activeAlerts).length;
+  let badge = document.getElementById('mapAlertBadge');
+
+  if (!badge) {
+    const mapBtn = document.querySelector('.nav-btn[data-module="map"]');
+    if (mapBtn) {
+      badge = document.createElement('span');
+      badge.id = 'mapAlertBadge';
+      badge.className = 'alert-badge';
+      mapBtn.appendChild(badge);
+    }
+  }
+
+  if (badge) {
+    if (count > 0) {
+      badge.textContent = count;
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+}
+
+/* Hace parpadear el botón de nav indicado brevemente */
+function pulseNavBtn(moduleId) {
+  const btn = document.querySelector(`.nav-btn[data-module="${moduleId}"]`);
+  if (!btn) return;
+  btn.classList.add('pulse-alert');
+  setTimeout(() => btn.classList.remove('pulse-alert'), 3000);
+}
+
+/* ==========================================
+   GTFS-RT FALLBACK
+   ========================================== */
+async function tryGTFSRT() {
+  // Placeholder — sin interferir con el feed
+}
+
+/* ==========================================
+   ADIF WFS — ESTACIONES
+   ========================================== */
+async function loadAdifStations() {
+  try {
+    const url = 'https://ideadif.adif.es/services/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature' +
+      '&TYPENAMES=ADIF:estaciones&OUTPUTFORMAT=application/json&COUNT=500';
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const geojson = await res.json();
+
+    L.geoJSON(geojson, {
+      pointToLayer: (f, latlng) => {
+        const isMain = f.properties?.TIPO_ESTACION === 'PRINCIPAL' ||
+                       f.properties?.NUM_VIAJEROS > 1000000;
+        return L.circleMarker(latlng, {
+          radius:      isMain ? 7 : 4,
+          fillColor:   isMain ? '#ffffff' : '#58a6ff',
+          fillOpacity: isMain ? 0.9 : 0.7,
+          color:       '#161b22',
+          weight:      1
+        });
+      },
+      onEachFeature: (f, layer) => {
+        const p = f.properties || {};
+        layer.bindPopup(`
+          <div class="popup-title">${p.DENOMINACION || 'Estación'}</div>
+          <div class="popup-row"><span class="popup-label">Municipio</span><span class="popup-value">${p.MUNICIPIO || '-'}</span></div>
+          <div class="popup-row"><span class="popup-label">Provincia</span><span class="popup-value">${p.PROVINCIA || '-'}</span></div>
+          <div class="popup-row"><span class="popup-label">Código</span><span class="popup-value">${p.COD_ESTACION || '-'}</span></div>
+        `);
+      }
+    }).addTo(layers.stations);
+  } catch (e) {
+    console.warn('No se pudieron cargar estaciones Adif WFS:', e.message);
+    loadAdifStationsFallback();
+  }
+}
+
+function loadAdifStationsFallback() {
+  const major = [
+    { name: 'Madrid Atocha',          lat: 40.4068, lng: -3.6889 },
+    { name: 'Madrid Chamartín',       lat: 40.4719, lng: -3.6827 },
+    { name: 'Barcelona Sants',        lat: 41.3796, lng:  2.1407 },
+    { name: 'Valencia Nord',          lat: 39.4712, lng: -0.3772 },
+    { name: 'Sevilla Santa Justa',    lat: 37.3925, lng: -5.9754 },
+    { name: 'Zaragoza Delicias',      lat: 41.6553, lng: -0.9044 },
+    { name: 'Bilbao Abando',          lat: 43.2563, lng: -2.9224 },
+    { name: 'Málaga María Zambrano',  lat: 36.7137, lng: -4.4300 },
+    { name: 'Alicante',               lat: 38.3454, lng: -0.4826 },
+    { name: 'Córdoba',                lat: 37.8942, lng: -4.7873 },
+  ];
+  major.forEach(s => {
+    L.circleMarker([s.lat, s.lng], {
+      radius: 7, fillColor: '#ffffff', fillOpacity: 0.9,
+      color: '#161b22', weight: 1
+    }).bindPopup(`<div class="popup-title">${s.name}</div>`).addTo(layers.stations);
+  });
+}
+
+/* ==========================================
+   ADIF WFS — LÍNEAS
+   ========================================== */
+async function loadAdifLines() {
+  try {
+    const url = 'https://ideadif.adif.es/services/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature' +
+      '&TYPENAMES=ADIF:lineas&OUTPUTFORMAT=application/json';
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const geojson = await res.json();
+    L.geoJSON(geojson, {
+      style: () => ({ color: '#4a5568', weight: 1.5, opacity: 0.7 })
+    }).addTo(layers.lines);
+  } catch {
+    // Silencioso — líneas son decorativas
+  }
+}
+
+/* ==========================================
+   EVENTOS DEL MAPA (click)
+   ========================================== */
+async function onMapClick(e) {
+  if (!pendingEventType) return;
+
+  const { lat, lng } = e.latlng;
+  const type = pendingEventType;
+  pendingEventType = null;
+  document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+
+  const icons  = { guard:'👮', fire:'🔥', medical:'🚑', accident:'⚠️', custody:'🔒', stop:'🛑' };
+  const labels = { guard:'Vigilante', fire:'Incendio', medical:'Médico', accident:'Accidente', custody:'Custodia', stop:'Tren detenido' };
+
+  try {
+    await supaFetch('map_events', {
+      method: 'POST',
+      body: JSON.stringify({
+        type, lat, lng,
+        label:      labels[type],
+        created_by: currentProfile?.user_id,
+        created_at: new Date().toISOString()
+      })
+    });
+  } catch {}
+
+  addEventMarker({ type, lat, lng, label: labels[type], icon: icons[type] });
+
+  if (!map.hasLayer(layers.incidents)) {
+    map.addLayer(layers.incidents);
+    document.getElementById('layerIncidents').checked = true;
+  }
+}
+
+function addEventMarker({ type, lat, lng, label, icon }) {
+  const divIcon = L.divIcon({
+    className: 'event-marker',
+    html: icon,
+    iconSize:   [28, 28],
+    iconAnchor: [14, 14]
+  });
+  L.marker([lat, lng], { icon: divIcon })
+    .bindPopup(`<div class="popup-title">${icon} ${label}</div>
+      <div class="popup-row"><span class="popup-label">Coord.</span><span class="popup-value">${lat.toFixed(4)}, ${lng.toFixed(4)}</span></div>`)
+    .addTo(layers.incidents);
+}
+
+async function loadSavedEvents() {
+  try {
+    const res = await supaFetch('map_events?select=*&order=created_at.desc&limit=100');
+    const events = await res.json();
+    const icons = { guard:'👮', fire:'🔥', medical:'🚑', accident:'⚠️', custody:'🔒', stop:'🛑' };
+    events.forEach(ev => {
+      if (ev.lat && ev.lng) {
+        addEventMarker({ type: ev.type, lat: ev.lat, lng: ev.lng,
+          label: ev.label, icon: icons[ev.type] || '📍' });
+      }
+    });
+  } catch {}
+}
+
+/* ==========================================
+   TOGGLES DE CAPAS
+   ========================================== */
+function setupLayerToggles() {
+  const toggles = {
+    layerLines:       layers.lines,
+    layerStations:    layers.stations,
+    layerTrains:      layers.trains,
+    layerIncidents:   layers.incidents,
+    layerWorkshops:   layers.workshops,
+    layerSubstations: layers.substations
+  };
+
+  Object.entries(toggles).forEach(([id, layer]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      if (el.checked) map.addLayer(layer);
+      else map.removeLayer(layer);
+    });
+  });
+}
+
+/* ==========================================
+   BÚSQUEDA PK / ESTACIÓN
+   ========================================== */
+function searchPK() {
+  const val = document.getElementById('pkSearch')?.value?.trim();
+  if (!val) return;
+  let found = false;
+  layers.stations.eachLayer(marker => {
+    if (found) return;
+    const popup = marker.getPopup();
+    if (popup && popup.getContent().toLowerCase().includes(val.toLowerCase())) {
+      map.setView(marker.getLatLng(), 13);
+      marker.openPopup();
+      found = true;
+    }
+  });
+  if (!found) showToast(`No se encontró: ${val}`, 'error');
+}
+
+/* ==========================================
+   TWITTER / X FEED
+   ========================================== */
+async function loadFeedData() {
+  try {
+    const res = await supaFetch('feed_cache?select=*&order=tweet_at.desc&limit=30');
+    const tweets = await res.json();
+    feedData.inforenfe = tweets.filter(t => t.source === 'inforenfe');
+    feedData.infoadif  = tweets.filter(t => t.source === 'infoadif');
+    feedData.hash      = tweets.filter(t => t.source === 'hash');
+    renderFeed();
+  } catch {
+    renderFeedPlaceholder();
+  }
+}
+
+function renderFeed() {
+  const el = document.getElementById('feedContent');
+  if (!el) return;
+  const items = feedData[feedTab] || [];
+  if (!items.length) {
+    el.innerHTML = `<div class="feed-loading">Sin tweets recientes. Configura el Bearer Token de X API en el panel admin para activar el feed en tiempo real.</div>`;
+    return;
+  }
+  el.innerHTML = items.map(t => `
+    <div class="feed-item status-${t.severity || 'green'}">
+      <span class="feed-time">${formatTime(t.tweet_at)}</span>
+      <span class="feed-source">${esc(t.author || '@' + feedTab)}</span>
+      <span class="feed-text">${esc(t.text)}</span>
+    </div>
+  `).join('');
+}
+
+function renderFeedPlaceholder() {
+  const el = document.getElementById('feedContent');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="feed-item status-yellow">
+      <span class="feed-time">${new Date().toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'})}</span>
+      <span class="feed-source">Sistema</span>
+      <span class="feed-text">Feed de Twitter/X no configurado. Añade el Bearer Token en el panel de administración.</span>
+    </div>
+  `;
+}
+
+/* ==========================================
+   UTILIDADES
+   ========================================== */
+function formatTime(iso) {
+  if (!iso) return '--:--';
+  try { return new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); }
+  catch { return '--:--'; }
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
