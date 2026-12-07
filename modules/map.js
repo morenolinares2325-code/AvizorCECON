@@ -53,24 +53,7 @@ function initMap() {
   }).addTo(map);
 
   // ── Capa OpenRailwayMap (geometría ferroviaria real, tiles OSM) ──
-  // Capa base ferroviaria: líneas coloreadas por velocidad máxima
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    opacity: 0.80,
-    zIndex: 2
-  }).addTo(map);
 
-  // Capa de señales y PKs (visible a partir de zoom 13)
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
-    attribution: '',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    minZoom: 13,
-    opacity: 0.85,
-    zIndex: 3
-  }).addTo(map);
 
   // Grupos de capas
   layers.lines       = L.layerGroup().addTo(map);
@@ -80,8 +63,8 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
-  // Líneas ferroviarias via OpenRailwayMap tiles (cargadas arriba como tileLayer)
-  // loadAdifStations y loadAdifLines eliminadas - Overpass no fiable
+  loadAdifStations();
+  loadAdifLines();
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)
@@ -508,240 +491,72 @@ function loadAdifStationsFallback() {
    LÍNEAS FERROVIARIAS — OpenStreetMap / Overpass API
    ========================================== */
 async function loadAdifLines() {
-  const query = `[out:json][timeout:60];
-area["ISO3166-1"="ES"][admin_level=2]->.spain;
+  // Solo red principal Renfe: sin metro, tranvía, mercancías ni cocheras
+  // Filtramos por usage=main/branch/high_speed y excluimos service=yard/siding/crossover
+  const query = `[out:json][timeout:90];
 (
-  way["railway"="rail"](area.spain);
-  way["railway"="narrow_gauge"](area.spain);
+  way["railway"="rail"]["usage"="high_speed"](35.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["usage"="main"](35.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["usage"="branch"](35.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["service"="commuter"](35.0,-9.5,43.8,4.5);
 );
 out geom;`;
 
   function getLineStyle(tags) {
     const maxspeed = parseInt(tags.maxspeed || '0');
     const usage = tags.usage || '';
-    if (maxspeed >= 200 || usage === 'high_speed') return { color: '#e53e3e', weight: 3 };
-    if (usage === 'main' && maxspeed >= 140)       return { color: '#ed8936', weight: 2.5 };
-    if (usage === 'main')                           return { color: '#48bb78', weight: 2 };
-    if (tags.service === 'commuter')               return { color: '#63b3ed', weight: 1.5 };
-    return { color: '#718096', weight: 1.5 };
+    if (usage === 'high_speed' || maxspeed >= 200) return { color: '#e53e3e', weight: 3 };
+    if (usage === 'main' && maxspeed >= 140)        return { color: '#ed8936', weight: 2.5 };
+    if (usage === 'main')                            return { color: '#48bb78', weight: 2 };
+    if (tags.service === 'commuter')                return { color: '#63b3ed', weight: 1.5 };
+    return { color: '#48bb78', weight: 1.5 };
   }
 
-  try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: 'data=' + encodeURIComponent(query)
-    });
-    if (!res.ok) throw new Error('Overpass error ' + res.status);
-    const data = await res.json();
-
-    data.elements.forEach(el => {
-      if (el.type !== 'way' || !el.geometry) return;
-      const coords = el.geometry.map(g => [g.lat, g.lon]);
-      if (coords.length < 2) return;
-      const tags  = el.tags || {};
-      const style = getLineStyle(tags);
-
-      L.polyline(coords, { ...style, opacity: 0.75 }).bindPopup(`
-        <div class="popup-title">🛤️ Vía ferroviaria</div>
-        ${tags.name ? `<div class="popup-row"><span class="popup-label">Nombre</span><span class="popup-value">${tags.name}</span></div>` : ''}
-        ${tags.operator ? `<div class="popup-row"><span class="popup-label">Operador</span><span class="popup-value">${tags.operator}</span></div>` : ''}
-        ${tags.maxspeed ? `<div class="popup-row"><span class="popup-label">V. máx.</span><span class="popup-value">${tags.maxspeed} km/h</span></div>` : ''}
-        ${tags.gauge ? `<div class="popup-row"><span class="popup-label">Ancho de vía</span><span class="popup-value">${tags.gauge} mm</span></div>` : ''}
-      `).addTo(layers.lines);
-    });
-
-    console.log('Vías OSM cargadas: ' + data.elements.length);
-    addRailwayLegend();
-  } catch (e) {
-    console.warn('No se pudieron cargar líneas:', e.message);
-    loadRailwayLinesFallback();
-  }
-}
-
-function loadRailwayLinesFallback() {
-  // Líneas con puntos intermedios reales siguiendo la geografía
-  const lines = [
-    // ── AVE ALTA VELOCIDAD (rojo) ──────────────────────────────────────────
-    { color:'#e53e3e', w:3, name:'AVE Madrid–Zaragoza–Barcelona', speed:'310 km/h', coords:[
-      [40.4068,-3.6889], // Madrid Atocha
-      [40.5344,-3.3582], // Guadalajara-Yebes
-      [40.8125,-2.9341], // Calatayud aprox
-      [41.6553,-0.9044], // Zaragoza Delicias
-      [41.5461,-0.3261], // Camp de Tarragona zona
-      [41.3240, 1.3521], // Camp de Tarragona
-      [41.1194, 1.2502], // Tarragona
-      [41.3796, 2.1407], // Barcelona Sants
-    ]},
-    { color:'#e53e3e', w:3, name:'AVE Madrid–Córdoba–Sevilla', speed:'300 km/h', coords:[
-      [40.4068,-3.6889], // Madrid Atocha
-      [39.8679,-4.0286], // Toledo aprox
-      [39.4653,-3.7016], // Ciudad Real zona
-      [38.9893,-3.9306], // Ciudad Real
-      [38.6865,-4.1086], // Puertollano
-      [37.8942,-4.7873], // Córdoba
-      [37.5442,-5.4521], // Sevilla norte aprox
-      [37.3925,-5.9754], // Sevilla Santa Justa
-    ]},
-    { color:'#e53e3e', w:3, name:'AVE Madrid–Valencia', speed:'300 km/h', coords:[
-      [40.4068,-3.6889], // Madrid Atocha
-      [39.9834,-3.9256], // Cuenca aprox
-      [39.6900,-3.3200], // Requena-Utiel
-      [39.5361,-0.6253], // Valencia aprox
-      [39.4712,-0.3772], // Valencia Nord
-    ]},
-    { color:'#e53e3e', w:3, name:'AVE Madrid–Málaga', speed:'300 km/h', coords:[
-      [40.4068,-3.6889], // Madrid Atocha
-      [38.9893,-3.9306], // Ciudad Real
-      [38.6865,-4.1086], // Puertollano
-      [37.8942,-4.7873], // Córdoba
-      [37.3600,-4.9600], // Antequera-Santa Ana
-      [37.1800,-3.6100], // Granada (ramal)
-      [36.7137,-4.4300], // Málaga
-    ]},
-    { color:'#e53e3e', w:2.5, name:'AVE Madrid–Valladolid', speed:'250 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [40.6762,-4.1230], // Segovia Guiomar
-      [41.6511,-4.7290], // Valladolid Campo Grande
-    ]},
-    { color:'#e53e3e', w:2.5, name:'AVE Zaragoza–Huesca', speed:'200 km/h', coords:[
-      [41.6553,-0.9044], // Zaragoza
-      [42.1401,-0.4099], // Huesca
-    ]},
-    { color:'#e53e3e', w:2.5, name:'AVE Córdoba–Málaga', speed:'250 km/h', coords:[
-      [37.8942,-4.7873], // Córdoba
-      [37.3600,-4.9600], // Antequera
-      [36.7137,-4.4300], // Málaga
-    ]},
-
-    // ── LARGA DISTANCIA (naranja) ──────────────────────────────────────────
-    { color:'#ed8936', w:2.5, name:'Madrid–Burgos–Bilbao', speed:'200 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [41.3480,-3.6951], // Aranda de Duero
-      [42.3439,-3.6967], // Burgos Rosa Manzano
-      [42.8471,-2.6719], // Miranda de Ebro
-      [43.2563,-2.9224], // Bilbao Abando
-    ]},
-    { color:'#ed8936', w:2.5, name:'Madrid–León–A Coruña', speed:'200 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [41.6511,-4.7290], // Valladolid
-      [42.5985,-5.5671], // León
-      [42.8711,-8.5423], // Santiago de Compostela
-      [43.3701,-8.3966], // A Coruña
-    ]},
-    { color:'#ed8936', w:2.5, name:'Madrid–Oviedo–Gijón', speed:'160 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [41.6511,-4.7290], // Valladolid
-      [42.5985,-5.5671], // León
-      [43.3617,-5.8505], // Oviedo
-      [43.5347,-5.6615], // Gijón
-    ]},
-    { color:'#ed8936', w:2.5, name:'Madrid–San Sebastián', speed:'160 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [42.3439,-3.6967], // Burgos
-      [42.8471,-2.6719], // Miranda de Ebro
-      [42.8463,-2.1693], // Vitoria-Gasteiz
-      [43.3171,-1.9796], // San Sebastián Amara
-    ]},
-    { color:'#ed8936', w:2, name:'Valladolid–Vigo', speed:'200 km/h', coords:[
-      [41.6511,-4.7290], // Valladolid
-      [42.2322,-7.8824], // Ourense
-      [42.2375,-8.7149], // Vigo Guixar
-    ]},
-    { color:'#ed8936', w:2, name:'Madrid–Salamanca', speed:'130 km/h', coords:[
-      [40.4719,-3.6827], // Madrid Chamartín
-      [40.6529,-4.6900], // Ávila
-      [40.9617,-5.6639], // Salamanca
-    ]},
-    { color:'#ed8936', w:2, name:'Zaragoza–Pamplona', speed:'160 km/h', coords:[
-      [41.6553,-0.9044], // Zaragoza
-      [42.1740,-1.6420], // Tudela
-      [42.8187,-1.6459], // Pamplona
-    ]},
-
-    // ── CORREDOR MEDITERRÁNEO / REGIONAL (verde) ───────────────────────────
-    { color:'#48bb78', w:2, name:'Corredor Mediterráneo Barcelona–Murcia', speed:'200 km/h', coords:[
-      [41.3796, 2.1407], // Barcelona Sants
-      [41.1194, 1.2502], // Tarragona
-      [40.3515, 0.4800], // Castellón de la Plana
-      [39.4712,-0.3772], // Valencia Nord
-      [39.1807,-0.1056], // Gandía aprox
-      [38.6826,-0.4860], // Alicante nord aprox
-      [38.3454,-0.4826], // Alicante
-      [37.9870,-1.1300], // Murcia
-      [37.6008,-0.9926], // Cartagena
-    ]},
-    { color:'#48bb78', w:2, name:'Sevilla–Cádiz–Huelva', speed:'130 km/h', coords:[
-      [37.3925,-5.9754], // Sevilla
-      [36.7920,-6.3540], // Jerez de la Frontera
-      [36.5329,-6.2932], // Cádiz
-    ]},
-    { color:'#48bb78', w:2, name:'Sevilla–Huelva', speed:'130 km/h', coords:[
-      [37.3925,-5.9754], // Sevilla
-      [37.2683,-6.9472], // Huelva
-    ]},
-    { color:'#48bb78', w:2, name:'Córdoba–Granada–Almería', speed:'130 km/h', coords:[
-      [37.8942,-4.7873], // Córdoba
-      [37.4300,-4.5600], // Montilla aprox
-      [37.1800,-3.6100], // Granada
-      [37.0000,-2.9500], // Guadix aprox
-      [36.8451,-2.4659], // Almería
-    ]},
-    { color:'#48bb78', w:2, name:'Barcelona–Girona–frontera', speed:'200 km/h', coords:[
-      [41.3796, 2.1407], // Barcelona Sants
-      [41.9794, 2.8198], // Girona
-      [42.2660, 2.9600], // Figueres-Vilafant
-    ]},
-    { color:'#48bb78', w:2, name:'Madrid–Toledo', speed:'160 km/h', coords:[
-      [40.4068,-3.6889], // Madrid Atocha
-      [39.8679,-4.0286], // Toledo
-    ]},
-    { color:'#48bb78', w:2, name:'Valencia–Alicante–Murcia', speed:'160 km/h', coords:[
-      [39.4712,-0.3772], // Valencia
-      [38.3454,-0.4826], // Alicante
-      [37.9870,-1.1300], // Murcia
-    ]},
-
-    // ── CERCANÍAS (azul claro) ─────────────────────────────────────────────
-    { color:'#63b3ed', w:1.5, name:'Cercanías Madrid (C-1 Atocha–Alcobendas)', speed:'Cercanías', coords:[
-      [40.4068,-3.6889], // Atocha
-      [40.4486,-3.6922], // Nuevos Ministerios
-      [40.4719,-3.6827], // Chamartín
-      [40.5341,-3.6421], // Alcobendas aprox
-    ]},
-    { color:'#63b3ed', w:1.5, name:'Cercanías Madrid (C-3 Atocha–Aranjuez)', speed:'Cercanías', coords:[
-      [40.4068,-3.6889], // Atocha
-      [40.3109,-3.7247], // Getafe aprox
-      [40.0320,-3.6007], // Aranjuez
-    ]},
-    { color:'#63b3ed', w:1.5, name:'Cercanías Barcelona (R1 Maçanet–Molins)', speed:'Cercanías', coords:[
-      [41.3796, 2.1407], // Sants
-      [41.3918, 2.1649], // Passeig Gràcia
-      [41.4552, 2.1847], // Sagrera aprox
-      [41.5700, 2.4600], // Granollers aprox
-    ]},
+  // Intentar con 3 mirrors de Overpass
+  const mirrors = [
+    'https://overpass.karte.io/api/interpreter',
+    'https://overpass.openstreetmap.ru/api/interpreter',
+    'https://overpass-api.de/api/interpreter'
   ];
 
-  lines.forEach(l => {
-    L.polyline(l.coords, { color: l.color, weight: l.w, opacity: 0.82 })
-      .bindPopup(`
-        <div class="popup-title">🛤️ ${l.name}</div>
-        <div class="popup-row"><span class="popup-label">Velocidad</span><span class="popup-value">${l.speed}</span></div>
-      `).addTo(layers.lines);
-  });
+  for (const url of mirrors) {
+    try {
+      console.log('Intentando Overpass:', url);
+      const res = await fetch(url, {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(25000)
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
 
-  // Estaciones en cada punto intermedio
-  lines.forEach(l => {
-    l.coords.forEach(([lat, lng]) => {
-      L.circleMarker([lat, lng], {
-        radius: 3, fillColor: l.color, fillOpacity: 0.9,
-        color: '#0d1117', weight: 1
-      }).addTo(layers.stations);
-    });
-  });
+      data.elements.forEach(el => {
+        if (el.type !== 'way' || !el.geometry) return;
+        const coords = el.geometry.map(g => [g.lat, g.lon]);
+        if (coords.length < 2) return;
+        const tags  = el.tags || {};
+        const style = getLineStyle(tags);
+        L.polyline(coords, { ...style, opacity: 0.80 }).bindPopup(`
+          <div class="popup-title">🛤️ ${tags.name || 'Vía ferroviaria'}</div>
+          ${tags.operator ? `<div class="popup-row"><span class="popup-label">Operador</span><span class="popup-value">${tags.operator}</span></div>` : ''}
+          ${tags.maxspeed ? `<div class="popup-row"><span class="popup-label">V. máx.</span><span class="popup-value">${tags.maxspeed} km/h</span></div>` : ''}
+          ${tags.usage ? `<div class="popup-row"><span class="popup-label">Tipo</span><span class="popup-value">${tags.usage}</span></div>` : ''}
+        `).addTo(layers.lines);
+      });
 
-  console.log('Red ferroviaria completa cargada (' + lines.length + ' líneas, modo estático)');
+      console.log('Red ferroviaria cargada (' + data.elements.length + ' vías) desde ' + url);
+      addRailwayLegend();
+      return; // éxito — salir del bucle
+    } catch (e) {
+      console.warn('Overpass falló (' + url + '):', e.message);
+    }
+  }
+
+  // Todos los mirrors fallaron
+  console.warn('Todos los mirrors Overpass fallaron, sin líneas en mapa');
   addRailwayLegend();
 }
+
 
 function addRailwayLegend() {
   if (document.getElementById('railway-legend')) return;
