@@ -53,11 +53,11 @@ function initMap() {
   }).addTo(map);
 
   // ── Capa OpenRailwayMap (geometría ferroviaria real, tiles OSM) ──
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> contributors',
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
     subdomains: ['a','b','c'],
     maxZoom: 19,
-    opacity: 0.6,
+    opacity: 0.75,
     zIndex: 2
   }).addTo(map);
 
