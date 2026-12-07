@@ -107,19 +107,8 @@ function initMap() {
 
 async function loadRealTimeTrains() {
   if (!layers.trains) return;
-
-  try {
-    const url = 'https://tiempo-real.renfe.com/api/v1/trains';
-    const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-    if (!res.ok) throw new Error('API no disponible');
-    const data  = await res.json();
-    const trains = Array.isArray(data) ? data : data.trains || data.data || [];
-
-    updateTrainPositions(trains);
-    checkTrainAlerts(trains);
-  } catch {
-    tryGTFSRT();
-  }
+  // Renfe official GTFS-RT endpoints (accesibles desde el browser del usuario)
+  await tryGTFSRT();
 }
 
 /* Actualiza el estado interno trainPositions con los datos frescos de la API
@@ -394,7 +383,54 @@ function pulseNavBtn(moduleId) {
    GTFS-RT FALLBACK
    ========================================== */
 async function tryGTFSRT() {
-  // Placeholder — sin interferir con el feed
+  // Endpoints oficiales de Renfe (data.renfe.com) - accesibles desde browser
+  const endpoints = [
+    { url: 'https://gtfsrt.renfe.com/vehicle_positions_LD.json', label: 'AV/LD/MD' },
+    { url: 'https://gtfsrt.renfe.com/vehicle_positions_CER.json', label: 'Cercanias' }
+  ];
+
+  let totalLoaded = 0;
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(ep.url, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) { console.warn('[Trenes] Error', ep.label, res.status); continue; }
+      const data = await res.json();
+      // GTFS-RT JSON: { entity: [ { vehicle: { position: {latitude,longitude}, trip, vehicle } } ] }
+      const entities = data.entity || data.Entities || [];
+      const trains = entities
+        .filter(e => e.vehicle && e.vehicle.position)
+        .map(e => {
+          const v = e.vehicle;
+          const pos = v.position;
+          const trip = v.trip || {};
+          const veh = v.vehicle || {};
+          return {
+            lat:          pos.latitude,
+            lng:          pos.longitude,
+            speed:        pos.speed || 0,
+            bearing:      pos.bearing || 0,
+            train_number: trip.trip_id || veh.label || e.id,
+            route_id:     trip.route_id || '',
+            label:        veh.label || trip.trip_id || '',
+            delay:        0,
+            type:         ep.label
+          };
+        })
+        .filter(t => t.lat && t.lng);
+
+      if (trains.length > 0) {
+        updateTrainPositions(trains);
+        checkTrainAlerts(trains);
+        totalLoaded += trains.length;
+        console.log('[Trenes]', ep.label, ':', trains.length, 'trenes activos');
+      }
+    } catch(e) {
+      console.warn('[Trenes] No se pudo cargar', ep.label, ':', e.message);
+    }
+  }
+  if (totalLoaded === 0) {
+    console.warn('[Trenes] Sin datos. Los endpoints GTFS-RT de Renfe no responden desde este cliente.');
+  }
 }
 
 /* ==========================================
@@ -409,12 +445,21 @@ area["ISO3166-1"="ES"][admin_level=2]->.spain;
 );
 out body;`;
 
+  const stMirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.karte.io/api/interpreter',
+    'https://overpass.openstreetmap.ru/api/interpreter'
+  ];
+  let stRes = null;
+  for (const m of stMirrors) {
+    try {
+      stRes = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(25000) });
+      if (stRes.ok) { console.log('[Estaciones] Mirror OK:', m); break; }
+    } catch(e) { console.warn('[Estaciones] Mirror falló:', m); }
+  }
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: 'data=' + encodeURIComponent(query)
-    });
-    if (!res.ok) throw new Error('Overpass error ' + res.status);
+    const res = stRes;
+    if (!res || !res.ok) throw new Error('Todos los mirrors fallaron');
     const data = await res.json();
 
     data.elements.forEach(el => {
@@ -507,12 +552,21 @@ out geom;`;
     return { color: '#718096', weight: 1.5 };
   }
 
+  const stMirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.karte.io/api/interpreter',
+    'https://overpass.openstreetmap.ru/api/interpreter'
+  ];
+  let stRes = null;
+  for (const m of stMirrors) {
+    try {
+      stRes = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(25000) });
+      if (stRes.ok) { console.log('[Estaciones] Mirror OK:', m); break; }
+    } catch(e) { console.warn('[Estaciones] Mirror falló:', m); }
+  }
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: 'data=' + encodeURIComponent(query)
-    });
-    if (!res.ok) throw new Error('Overpass error ' + res.status);
+    const res = stRes;
+    if (!res || !res.ok) throw new Error('Todos los mirrors fallaron');
     const data = await res.json();
 
     data.elements.forEach(el => {
