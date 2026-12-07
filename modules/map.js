@@ -1043,41 +1043,60 @@ function renderRDTLines(lines) {
 }
 
 
-/* ── Líneas AVE/LD/MD estáticas ── complementan Cercanías de RadarDeTrenes ── */
+/* ── Red ferroviaria ADIF — WMS oficial con geometría real ── */
+let adifWmsLayer = null;
+
 function renderAVELines() {
+  // Usamos el WMS oficial de ADIF: geometría exacta de toda la red ferroviaria española
+  // Funciona desde el navegador (CORS abierto), no necesita proxy
+  if (adifWmsLayer) return; // ya cargado
+
+  // Capa WMS principal — toda la red ADIF
+  adifWmsLayer = L.tileLayer.wms('https://ideadif.adif.es/services/wms', {
+    layers: 'ADIF:Red_Ferroviaria',
+    format: 'image/png',
+    transparent: true,
+    version: '1.3.0',
+    opacity: 0.85,
+    attribution: '© ADIF',
+    crossOrigin: true
+  });
+
+  // Intentar WMS ADIF; si falla, usar líneas estáticas de respaldo
+  adifWmsLayer.on('tileerror', function() {
+    if (!adifWmsLayer._fallbackDone) {
+      adifWmsLayer._fallbackDone = true;
+      console.warn('[Rail] WMS ADIF falló, usando líneas estáticas');
+      map.removeLayer(adifWmsLayer);
+      renderAVELinesFallback();
+    }
+  });
+
+  adifWmsLayer.addTo(map);
+  console.log('[Rail] WMS ADIF añadido — geometría oficial de toda la red');
+}
+
+function renderAVELinesFallback() {
+  // Líneas estáticas como respaldo si el WMS no responde
   const aveLines = [
     {color:'#e53e3e',w:3,  name:'AVE Madrid–Zaragoza–Barcelona',coords:[[40.4068,-3.6889],[40.5344,-3.3582],[40.8125,-2.9341],[41.6553,-0.9044],[41.3240,1.3521],[41.1194,1.2502],[41.3796,2.1407]]},
     {color:'#e53e3e',w:3,  name:'AVE Madrid–Córdoba–Sevilla',   coords:[[40.4068,-3.6889],[39.8679,-4.0286],[38.9893,-3.9306],[38.6865,-4.1086],[37.8942,-4.7873],[37.5442,-5.4521],[37.3925,-5.9754]]},
     {color:'#e53e3e',w:3,  name:'AVE Madrid–Valencia',          coords:[[40.4068,-3.6889],[39.9834,-3.9256],[39.6900,-3.3200],[39.5361,-0.6253],[39.4712,-0.3772]]},
     {color:'#e53e3e',w:3,  name:'AVE Madrid–Málaga',            coords:[[40.4068,-3.6889],[38.9893,-3.9306],[38.6865,-4.1086],[37.8942,-4.7873],[37.3600,-4.9600],[36.7137,-4.4300]]},
     {color:'#e53e3e',w:2.5,name:'AVE Madrid–Valladolid',        coords:[[40.4719,-3.6827],[40.6762,-4.1230],[41.6511,-4.7290]]},
-    {color:'#e53e3e',w:2.5,name:'AVE Zaragoza–Huesca',          coords:[[41.6553,-0.9044],[42.1401,-0.4099]]},
     {color:'#e53e3e',w:2.5,name:'AVE Madrid–Granada',           coords:[[40.4068,-3.6889],[38.9893,-3.9306],[37.8942,-4.7873],[37.3600,-4.9600],[37.1800,-3.6100]]},
-    {color:'#e53e3e',w:2.5,name:'AVE Ourense–Santiago–A Coruña',coords:[[42.2322,-7.8824],[42.8711,-8.5423],[43.3701,-8.3966]]},
     {color:'#ed8936',w:2.5,name:'LD Madrid–Burgos–Bilbao',      coords:[[40.4719,-3.6827],[41.3480,-3.6951],[42.3439,-3.6967],[42.8471,-2.6719],[43.2563,-2.9224]]},
     {color:'#ed8936',w:2.5,name:'LD Madrid–León–Santiago',      coords:[[40.4719,-3.6827],[41.6511,-4.7290],[42.5985,-5.5671],[42.8711,-8.5423],[43.3701,-8.3966]]},
     {color:'#ed8936',w:2.5,name:'LD Madrid–Oviedo',             coords:[[40.4719,-3.6827],[41.6511,-4.7290],[42.5985,-5.5671],[43.3617,-5.8505]]},
-    {color:'#ed8936',w:2.5,name:'LD Madrid–San Sebastián',      coords:[[40.4719,-3.6827],[42.3439,-3.6967],[42.8471,-2.6719],[43.3171,-1.9796]]},
-    {color:'#ed8936',w:2,  name:'LD Valladolid–Vigo',           coords:[[41.6511,-4.7290],[42.2322,-7.8824],[42.2375,-8.7149]]},
-    {color:'#ed8936',w:2,  name:'LD Madrid–Salamanca',          coords:[[40.4719,-3.6827],[40.6529,-4.6900],[40.9617,-5.6639]]},
-    {color:'#ed8936',w:2,  name:'LD Zaragoza–Pamplona',         coords:[[41.6553,-0.9044],[42.1740,-1.6420],[42.8187,-1.6459]]},
     {color:'#48bb78',w:2,  name:'Corredor Mediterráneo',         coords:[[41.3796,2.1407],[41.1194,1.2502],[40.3515,0.4800],[39.4712,-0.3772],[38.3454,-0.4826],[37.9870,-1.1300]]},
     {color:'#48bb78',w:2,  name:'Barcelona–Girona–Francia',      coords:[[41.3796,2.1407],[41.9794,2.8198],[42.2660,2.9600]]},
-    {color:'#48bb78',w:2,  name:'Madrid–Toledo',                 coords:[[40.4068,-3.6889],[39.8679,-4.0286]]},
-    {color:'#48bb78',w:2,  name:'Sevilla–Huelva',                coords:[[37.3925,-5.9754],[37.2683,-6.9472]]},
-    {color:'#48bb78',w:2,  name:'Sevilla–Cádiz',                 coords:[[37.3925,-5.9754],[36.7920,-6.3540],[36.5329,-6.2932]]},
-    {color:'#48bb78',w:2,  name:'Córdoba–Granada–Almería',       coords:[[37.8942,-4.7873],[37.1800,-3.6100],[36.8451,-2.4659]]},
   ];
   aveLines.forEach(line => {
     const pl = L.polyline(line.coords, { color:line.color, weight:line.w, opacity:0.80, lineJoin:'round', lineCap:'round' });
     pl.bindTooltip(`<b>${line.name}</b>`, { sticky:true, className:'rail-tooltip' });
-    if (railwayGeoLayer && railwayGeoLayer.addLayer) {
-      railwayGeoLayer.addLayer(pl);
-    } else {
-      pl.addTo(map);
-    }
+    pl.addTo(map);
   });
-  console.log('[Rail] Líneas AVE/LD/MD estáticas:', aveLines.length);
+  console.log('[Rail] Fallback líneas estáticas:', aveLines.length);
 }
 
 function loadRailwayGeoJSON() {
