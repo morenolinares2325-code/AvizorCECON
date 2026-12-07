@@ -922,10 +922,12 @@ async function loadRedFerroviaria() {
   const query = `
 [out:json][timeout:60];
 (
-  way["railway"="rail"]["usage"="main"]["service"!~"."]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
-  way["railway"="rail"]["usage"="branch"]["service"!~"."]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
-  way["railway"="rail"]["highspeed"="yes"]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
-);
+  way["railway"="rail"]["usage"="main"]["service"!~"."](34.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["usage"="branch"]["service"!~"."](34.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["highspeed"="yes"]["service"!~"."](34.0,-9.5,43.8,4.5);
+)->.renfe;
+way["railway"~"subway|tram|light_rail|narrow_gauge|miniature|funicular"](34.0,-9.5,43.8,4.5)->.excluir;
+(way.renfe; - way.excluir;);
 out geom qt;`;
 
   const mirrors = [
@@ -958,14 +960,21 @@ out geom qt;`;
 }
 
 function getColorByTags(tags) {
-  const maxspeed = parseInt(tags.maxspeed || tags['maxspeed:type'] || '0');
+  const maxspeed = parseInt(tags.maxspeed || '0');
   const highspeed = tags.highspeed === 'yes';
   const usage = tags.usage || '';
+  const electrified = tags.electrified || '';
+  const gauge = tags.gauge || '';
 
-  if (highspeed || maxspeed >= 200) return { color: '#e53935', weight: 4 };   // AVE rojo
-  if (maxspeed >= 140 || usage === 'main') return { color: '#FF8C00', weight: 3 }; // LD naranja
-  if (maxspeed >= 100 || usage === 'branch') return { color: '#43A047', weight: 2.5 }; // MD verde
-  return { color: '#1565C0', weight: 2 }; // Cercanías azul
+  // Excluir explícitamente metro y tranvía aunque lleguen como railway=rail
+  const name = (tags.name || '').toLowerCase();
+  if (name.includes('metro') || name.includes('cercaní') === false && gauge === '1000') return null;
+
+  if (highspeed || maxspeed >= 200) return { color: '#e53935', weight: 4.5 };   // AVE
+  if (maxspeed >= 160 || (usage === 'main' && maxspeed >= 140)) return { color: '#FF8C00', weight: 3.5 }; // LD
+  if (maxspeed >= 100 || usage === 'main') return { color: '#43A047', weight: 2.5 }; // MD
+  if (usage === 'branch' || maxspeed >= 60) return { color: '#1E88E5', weight: 2 }; // Cercanías
+  return { color: '#1E88E5', weight: 1.8 };
 }
 
 function renderRailwayOSM(elements) {
@@ -974,8 +983,10 @@ function renderRailwayOSM(elements) {
 
   elements.forEach(el => {
     if (!el.geometry || el.geometry.length < 2) return;
+    const style = getColorByTags(el.tags || {});
+    if (!style) return; // filtrado (metro, etc.)
     const coords = el.geometry.map(p => [p.lat, p.lon]);
-    const { color, weight } = getColorByTags(el.tags || {});
+    const { color, weight } = style;
     const polyline = L.polyline(coords, {
       color, weight, opacity: 0.9,
       lineJoin: 'round', lineCap: 'round'
