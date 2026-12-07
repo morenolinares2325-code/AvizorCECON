@@ -397,81 +397,187 @@ async function tryGTFSRT() {
 }
 
 /* ==========================================
-   ADIF WFS — ESTACIONES
+   ESTACIONES FERROVIARIAS — OpenStreetMap / Overpass API
    ========================================== */
 async function loadAdifStations() {
-  try {
-    const url = 'https://ideadif.adif.es/services/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature' +
-      '&TYPENAMES=ADIF:estaciones&OUTPUTFORMAT=application/json&COUNT=500';
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const geojson = await res.json();
+  const query = `[out:json][timeout:30];
+area["ISO3166-1"="ES"][admin_level=2]->.spain;
+(
+  node["railway"="station"](area.spain);
+  node["railway"="halt"](area.spain);
+);
+out body;`;
 
-    L.geoJSON(geojson, {
-      pointToLayer: (f, latlng) => {
-        const isMain = f.properties?.TIPO_ESTACION === 'PRINCIPAL' ||
-                       f.properties?.NUM_VIAJEROS > 1000000;
-        return L.circleMarker(latlng, {
-          radius:      isMain ? 7 : 4,
-          fillColor:   isMain ? '#ffffff' : '#58a6ff',
-          fillOpacity: isMain ? 0.9 : 0.7,
-          color:       '#161b22',
-          weight:      1
-        });
-      },
-      onEachFeature: (f, layer) => {
-        const p = f.properties || {};
-        layer.bindPopup(`
-          <div class="popup-title">${p.DENOMINACION || 'Estación'}</div>
-          <div class="popup-row"><span class="popup-label">Municipio</span><span class="popup-value">${p.MUNICIPIO || '-'}</span></div>
-          <div class="popup-row"><span class="popup-label">Provincia</span><span class="popup-value">${p.PROVINCIA || '-'}</span></div>
-          <div class="popup-row"><span class="popup-label">Código</span><span class="popup-value">${p.COD_ESTACION || '-'}</span></div>
-        `);
-      }
-    }).addTo(layers.stations);
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query)
+    });
+    if (!res.ok) throw new Error('Overpass error ' + res.status);
+    const data = await res.json();
+
+    data.elements.forEach(el => {
+      if (!el.lat || !el.lon) return;
+      const p = el.tags || {};
+      const name = p.name || p['name:es'] || 'Estación';
+      const isMain = p.train === 'yes' || p.station === 'main' || p.usage === 'main';
+
+      L.circleMarker([el.lat, el.lon], {
+        radius:      isMain ? 7 : 4,
+        fillColor:   isMain ? '#ffffff' : '#58a6ff',
+        fillOpacity: isMain ? 0.95 : 0.75,
+        color:       '#0d1117',
+        weight:      1.5
+      }).bindPopup(`
+        <div class="popup-title">🚉 ${name}</div>
+        ${p.operator ? `<div class="popup-row"><span class="popup-label">Operador</span><span class="popup-value">${p.operator}</span></div>` : ''}
+        ${p.network  ? `<div class="popup-row"><span class="popup-label">Red</span><span class="popup-value">${p.network}</span></div>` : ''}
+        <div class="popup-row"><span class="popup-label">Coord.</span><span class="popup-value">${el.lat.toFixed(4)}, ${el.lon.toFixed(4)}</span></div>
+      `).addTo(layers.stations);
+    });
+
+    console.log('Estaciones OSM cargadas: ' + data.elements.length);
   } catch (e) {
-    console.warn('No se pudieron cargar estaciones Adif WFS:', e.message);
+    console.warn('Overpass falló, usando estaciones fijas:', e.message);
     loadAdifStationsFallback();
   }
 }
 
 function loadAdifStationsFallback() {
   const major = [
-    { name: 'Madrid Atocha',          lat: 40.4068, lng: -3.6889 },
-    { name: 'Madrid Chamartín',       lat: 40.4719, lng: -3.6827 },
-    { name: 'Barcelona Sants',        lat: 41.3796, lng:  2.1407 },
-    { name: 'Valencia Nord',          lat: 39.4712, lng: -0.3772 },
-    { name: 'Sevilla Santa Justa',    lat: 37.3925, lng: -5.9754 },
-    { name: 'Zaragoza Delicias',      lat: 41.6553, lng: -0.9044 },
-    { name: 'Bilbao Abando',          lat: 43.2563, lng: -2.9224 },
-    { name: 'Málaga María Zambrano',  lat: 36.7137, lng: -4.4300 },
-    { name: 'Alicante',               lat: 38.3454, lng: -0.4826 },
-    { name: 'Córdoba',                lat: 37.8942, lng: -4.7873 },
+    { name: 'Madrid Atocha',           lat: 40.4068, lng: -3.6889 },
+    { name: 'Madrid Chamartín',        lat: 40.4719, lng: -3.6827 },
+    { name: 'Barcelona Sants',         lat: 41.3796, lng:  2.1407 },
+    { name: 'Barcelona Passeig Gràcia',lat: 41.3918, lng:  2.1649 },
+    { name: 'Valencia Nord',           lat: 39.4712, lng: -0.3772 },
+    { name: 'Sevilla Santa Justa',     lat: 37.3925, lng: -5.9754 },
+    { name: 'Zaragoza Delicias',       lat: 41.6553, lng: -0.9044 },
+    { name: 'Bilbao Abando',           lat: 43.2563, lng: -2.9224 },
+    { name: 'Málaga María Zambrano',   lat: 36.7137, lng: -4.4300 },
+    { name: 'Alicante',                lat: 38.3454, lng: -0.4826 },
+    { name: 'Córdoba',                 lat: 37.8942, lng: -4.7873 },
+    { name: 'Valladolid Campo Grande', lat: 41.6511, lng: -4.7290 },
+    { name: 'Salamanca',               lat: 40.9617, lng: -5.6639 },
+    { name: 'Murcia del Carmen',       lat: 37.9870, lng: -1.1300 },
+    { name: 'Granada',                 lat: 37.1800, lng: -3.6100 },
+    { name: 'Vigo Guixar',             lat: 42.2375, lng: -8.7149 },
+    { name: 'A Coruña',                lat: 43.3701, lng: -8.3966 },
+    { name: 'Santiago de Compostela',  lat: 42.8711, lng: -8.5423 },
+    { name: 'Oviedo',                  lat: 43.3617, lng: -5.8505 },
+    { name: 'Santander',               lat: 43.4612, lng: -3.8099 },
+    { name: 'San Sebastián Amara',     lat: 43.3171, lng: -1.9796 },
+    { name: 'Pamplona Miravalles',     lat: 42.8187, lng: -1.6459 },
+    { name: 'Toledo',                  lat: 39.8679, lng: -4.0286 },
+    { name: 'Albacete Los Llanos',     lat: 38.9958, lng: -1.8614 },
+    { name: 'Ciudad Real',             lat: 38.9893, lng: -3.9306 },
+    { name: 'Cádiz',                   lat: 36.5329, lng: -6.2932 },
+    { name: 'Huelva',                  lat: 37.2683, lng: -6.9472 },
+    { name: 'Almería',                 lat: 36.8451, lng: -2.4659 },
+    { name: 'Lleida Pirineus',         lat: 41.6162, lng:  0.6227 },
+    { name: 'Tarragona',               lat: 41.1194, lng:  1.2502 },
   ];
   major.forEach(s => {
     L.circleMarker([s.lat, s.lng], {
-      radius: 7, fillColor: '#ffffff', fillOpacity: 0.9,
-      color: '#161b22', weight: 1
-    }).bindPopup(`<div class="popup-title">${s.name}</div>`).addTo(layers.stations);
+      radius: 6, fillColor: '#ffffff', fillOpacity: 0.9,
+      color: '#0d1117', weight: 1.5
+    }).bindPopup(`<div class="popup-title">🚉 ${s.name}</div>`).addTo(layers.stations);
   });
 }
 
 /* ==========================================
-   ADIF WFS — LÍNEAS
+   LÍNEAS FERROVIARIAS — OpenStreetMap / Overpass API
    ========================================== */
 async function loadAdifLines() {
-  try {
-    const url = 'https://ideadif.adif.es/services/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature' +
-      '&TYPENAMES=ADIF:lineas&OUTPUTFORMAT=application/json';
-    const res = await fetch(url);
-    if (!res.ok) return;
-    const geojson = await res.json();
-    L.geoJSON(geojson, {
-      style: () => ({ color: '#4a5568', weight: 1.5, opacity: 0.7 })
-    }).addTo(layers.lines);
-  } catch {
-    // Silencioso — líneas son decorativas
+  const query = `[out:json][timeout:60];
+area["ISO3166-1"="ES"][admin_level=2]->.spain;
+(
+  way["railway"="rail"](area.spain);
+  way["railway"="narrow_gauge"](area.spain);
+);
+out geom;`;
+
+  function getLineStyle(tags) {
+    const maxspeed = parseInt(tags.maxspeed || '0');
+    const usage = tags.usage || '';
+    if (maxspeed >= 200 || usage === 'high_speed') return { color: '#e53e3e', weight: 3 };
+    if (usage === 'main' && maxspeed >= 140)       return { color: '#ed8936', weight: 2.5 };
+    if (usage === 'main')                           return { color: '#48bb78', weight: 2 };
+    if (tags.service === 'commuter')               return { color: '#63b3ed', weight: 1.5 };
+    return { color: '#718096', weight: 1.5 };
   }
+
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query)
+    });
+    if (!res.ok) throw new Error('Overpass error ' + res.status);
+    const data = await res.json();
+
+    data.elements.forEach(el => {
+      if (el.type !== 'way' || !el.geometry) return;
+      const coords = el.geometry.map(g => [g.lat, g.lon]);
+      if (coords.length < 2) return;
+      const tags  = el.tags || {};
+      const style = getLineStyle(tags);
+
+      L.polyline(coords, { ...style, opacity: 0.75 }).bindPopup(`
+        <div class="popup-title">🛤️ Vía ferroviaria</div>
+        ${tags.name ? `<div class="popup-row"><span class="popup-label">Nombre</span><span class="popup-value">${tags.name}</span></div>` : ''}
+        ${tags.operator ? `<div class="popup-row"><span class="popup-label">Operador</span><span class="popup-value">${tags.operator}</span></div>` : ''}
+        ${tags.maxspeed ? `<div class="popup-row"><span class="popup-label">V. máx.</span><span class="popup-value">${tags.maxspeed} km/h</span></div>` : ''}
+        ${tags.gauge ? `<div class="popup-row"><span class="popup-label">Ancho de vía</span><span class="popup-value">${tags.gauge} mm</span></div>` : ''}
+      `).addTo(layers.lines);
+    });
+
+    console.log('Vías OSM cargadas: ' + data.elements.length);
+    addRailwayLegend();
+  } catch (e) {
+    console.warn('No se pudieron cargar líneas:', e.message);
+    loadRailwayLinesFallback();
+  }
+}
+
+function loadRailwayLinesFallback() {
+  const lines = [
+    { coords: [[40.4068,-3.6889],[41.6553,-0.9044],[41.3796,2.1407]], color:'#e53e3e', w:3,   name:'AVE Madrid-Barcelona',    speed:'310 km/h' },
+    { coords: [[40.4068,-3.6889],[38.9893,-3.9306],[37.3925,-5.9754]],color:'#e53e3e', w:3,   name:'AVE Madrid-Sevilla',      speed:'300 km/h' },
+    { coords: [[40.4068,-3.6889],[39.4712,-0.3772]],                   color:'#e53e3e', w:3,   name:'AVE Madrid-Valencia',     speed:'300 km/h' },
+    { coords: [[40.4068,-3.6889],[37.1800,-3.6100],[36.7137,-4.4300]],color:'#e53e3e', w:3,   name:'AVE Madrid-Málaga',       speed:'300 km/h' },
+    { coords: [[40.4068,-3.6889],[41.6511,-4.7290],[43.2563,-2.9224]],color:'#ed8936', w:2.5, name:'Madrid-Bilbao',           speed:'160 km/h' },
+    { coords: [[40.4068,-3.6889],[42.8711,-8.5423],[43.3701,-8.3966]],color:'#ed8936', w:2.5, name:'Madrid-Galicia',          speed:'200 km/h' },
+    { coords: [[41.3796,2.1407],[39.4712,-0.3772],[38.3454,-0.4826],[37.9870,-1.1300],[36.7137,-4.4300]], color:'#48bb78', w:2, name:'Corredor Mediterráneo', speed:'200 km/h' },
+    { coords: [[40.4068,-3.6889],[40.9617,-5.6639]],                   color:'#48bb78', w:2,   name:'Madrid-Salamanca',        speed:'130 km/h' },
+    { coords: [[40.4068,-3.6889],[43.3617,-5.8505]],                   color:'#ed8936', w:2.5, name:'Madrid-Oviedo',           speed:'200 km/h' },
+  ];
+  lines.forEach(l => {
+    L.polyline(l.coords, { color: l.color, weight: l.w, opacity: 0.8 })
+      .bindPopup(`<div class="popup-title">🛤️ ${l.name}</div>
+        <div class="popup-row"><span class="popup-label">V. máx.</span><span class="popup-value">${l.speed}</span></div>`)
+      .addTo(layers.lines);
+  });
+  console.log('Líneas principales cargadas (modo fallback)');
+  addRailwayLegend();
+}
+
+function addRailwayLegend() {
+  if (document.getElementById('railway-legend')) return;
+  const legend = L.control({ position: 'bottomleft' });
+  legend.onAdd = () => {
+    const div = L.DomUtil.create('div', 'railway-legend');
+    div.id = 'railway-legend';
+    div.innerHTML = `
+      <div style="background:rgba(13,17,23,0.9);border:1px solid #30363d;border-radius:6px;padding:8px 12px;font-size:11px;color:#e6edf3;">
+        <div style="font-weight:600;margin-bottom:6px;color:#58a6ff;">🛤️ Red Ferroviaria</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="display:inline-block;width:24px;height:3px;background:#e53e3e;border-radius:2px;"></span> Alta Velocidad</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="display:inline-block;width:24px;height:3px;background:#ed8936;border-radius:2px;"></span> Larga Distancia</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="display:inline-block;width:24px;height:3px;background:#48bb78;border-radius:2px;"></span> Regional</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;"><span style="display:inline-block;width:24px;height:3px;background:#63b3ed;border-radius:2px;"></span> Cercanías</div>
+        <div style="display:flex;align-items:center;gap:6px;"><span style="display:inline-block;width:24px;height:3px;background:#718096;border-radius:2px;"></span> Convencional</div>
+      </div>`;
+    return div;
+  };
+  legend.addTo(map);
 }
 
 /* ==========================================
