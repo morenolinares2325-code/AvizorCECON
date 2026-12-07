@@ -1,177 +1,176 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE
-   v3.0 — Visores oficiales Renfe embed
+   AVIZORCECON — MAP MODULE v3.1
+   Leaflet limpio + RadarDeTrenes + WMS ADIF
    ========================================== */
 
+'use strict';
+
+/* ---- Estado global ---- */
 let map = null;
 let mapInitialized = false;
-let trainRefreshTimer = null;
+let trainLayer = null;
+let trainData = {};
 let interpolationTimer = null;
-let pendingEventType = null;
-let feedTab = 'inforenfe';
-let feedData = { inforenfe: [], infoadif: [], hash: [] };
-let trainPositions = {};
+let refreshTimer = null;
 let activeAlerts = {};
+let pendingEventType = null;
 
-const layers = {
-  lines: null, stations: null, trains: null,
-  incidents: null, workshops: null, substations: null
+const SPAIN_BOUNDS = {
+  minLat: 35.5, maxLat: 43.9,
+  minLng: -9.5, maxLng: 4.4
+};
+const CANARIAS_BOUNDS = {
+  minLat: 27.4, maxLat: 29.6,
+  minLng: -18.3, maxLng: -13.2
 };
 
-/* ---------- Init ---------- */
+function inSpain(lat, lng) {
+  return (lat >= SPAIN_BOUNDS.minLat && lat <= SPAIN_BOUNDS.maxLat &&
+          lng >= SPAIN_BOUNDS.minLng && lng <= SPAIN_BOUNDS.maxLng) ||
+         (lat >= CANARIAS_BOUNDS.minLat && lat <= CANARIAS_BOUNDS.maxLat &&
+          lng >= CANARIAS_BOUNDS.minLng && lng <= CANARIAS_BOUNDS.maxLng);
+}
+
+/* ========== INIT MAP ========== */
 function initMap() {
   if (mapInitialized) return;
   mapInitialized = true;
 
-  // Crear el contenedor de iframe en lugar del mapa Leaflet
-  const mapContainer = document.getElementById('mainMap');
-  if (!mapContainer) return;
+  map = L.map('mainMap', {
+    center: [40.4, -3.7],
+    zoom: 6,
+    zoomControl: true,
+    attributionControl: false
+  });
 
-  // Estilos del contenedor
-  mapContainer.style.position = 'relative';
-  mapContainer.style.overflow = 'hidden';
-  mapContainer.style.background = '#0d1117';
+  /* Tile base oscuro Mapbox */
+  L.tileLayer(
+    'https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token={accessToken}',
+    {
+      tileSize: 512,
+      zoomOffset: -1,
+      maxZoom: 18,
+      accessToken: 'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ'
+    }
+  ).addTo(map);
 
-  // Tabs para alternar entre los dos visores
-  const tabsHtml = `
-    <div id="renfe-tabs" style="
-      position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-      z-index: 1000; display: flex; gap: 6px; background: rgba(13,17,23,0.85);
-      border: 1px solid rgba(100,180,255,0.2); border-radius: 8px; padding: 5px;
-      backdrop-filter: blur(8px);
-    ">
-      <button onclick="switchVisor('cercanias')" id="tab-cercanias" style="
-        background: rgba(100,180,255,0.2); border: 1px solid rgba(100,180,255,0.4);
-        color: #58a6ff; padding: 6px 14px; border-radius: 5px; cursor: pointer;
-        font-size: 12px; font-weight: 600; letter-spacing: 0.3px; transition: all 0.2s;
-      ">🚇 Cercanías</button>
-      <button onclick="switchVisor('ld')" id="tab-ld" style="
-        background: transparent; border: 1px solid rgba(255,255,255,0.1);
-        color: rgba(255,255,255,0.5); padding: 6px 14px; border-radius: 5px; cursor: pointer;
-        font-size: 12px; font-weight: 600; letter-spacing: 0.3px; transition: all 0.2s;
-      ">🚄 AVE / Largo Recorrido</button>
-    </div>
-  `;
+  /* WMS ADIF — red ferroviaria oficial */
+  L.tileLayer.wms('https://ideadif.adif.es/services/wms', {
+    layers: 'ADIF:Red_Ferroviaria',
+    format: 'image/png',
+    transparent: true,
+    version: '1.3.0',
+    opacity: 0.7,
+    crossOrigin: true
+  }).addTo(map);
 
-  // Iframe Cercanías
-  const iframeCercanias = `
-    <iframe id="visor-cercanias"
-      src="https://tiempo-real.renfe.com"
-      style="position:absolute;top:0;left:0;width:100%;height:100%;border:none;display:block;"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-      loading="lazy"
-      title="Visor Cercanías Renfe tiempo real">
-    </iframe>
-  `;
+  /* Capa de trenes (markers) */
+  trainLayer = L.layerGroup().addTo(map);
 
-  // Iframe Largo Recorrido
-  const iframeLR = `
-    <iframe id="visor-ld"
-      src="https://tiempo-real.largorecorrido.renfe.com"
-      style="position:absolute;top:0;left:0;width:100%;height:100%;border:none;display:none;"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-      loading="lazy"
-      title="Visor AVE y Largo Recorrido Renfe tiempo real">
-    </iframe>
-  `;
+  /* Carga inicial */
+  loadTrains();
+  refreshTimer = setInterval(loadTrains, 30000);
+  interpolationTimer = setInterval(interpolateTrains, 2000);
 
-  // Mensaje fallback por si los iframes son bloqueados (X-Frame-Options)
-  const fallbackMsg = `
-    <div id="visor-fallback" style="display:none; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
-      text-align:center; color:rgba(255,255,255,0.6); font-size:14px; max-width:420px; padding:20px;">
-      <div style="font-size:40px; margin-bottom:12px;">🚆</div>
-      <div style="font-size:16px; font-weight:600; color:#58a6ff; margin-bottom:8px;">Visor no disponible en embed</div>
-      <div style="margin-bottom:16px;">Renfe bloquea la incrustación. Ábrelo directamente:</div>
-      <a href="https://tiempo-real.renfe.com" target="_blank" style="
-        display:inline-block; background:rgba(88,166,255,0.15); border:1px solid rgba(88,166,255,0.4);
-        color:#58a6ff; padding:8px 16px; border-radius:6px; text-decoration:none; margin:4px; font-size:13px;">
-        🚇 Cercanías tiempo real ↗
-      </a>
-      <a href="https://tiempo-real.largorecorrido.renfe.com" target="_blank" style="
-        display:inline-block; background:rgba(88,166,255,0.15); border:1px solid rgba(88,166,255,0.4);
-        color:#58a6ff; padding:8px 16px; border-radius:6px; text-decoration:none; margin:4px; font-size:13px;">
-        🚄 AVE / Largo Recorrido ↗
-      </a>
-      <div style="margin-top:16px; font-size:11px; opacity:0.5;">
-        Puedes abrir los visores en otra pestaña del navegador
+  console.log('[AvizorCECON v3.1] Mapa inicializado');
+}
+
+/* ========== TRENES RadarDeTrenes ========== */
+async function loadTrains() {
+  try {
+    const res = await fetch('https://radardetrenes.com/api/v1/trains', {
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!res.ok) throw new Error('RDT ' + res.status);
+    const data = await res.json();
+    const trains = (data.trains || []).filter(t =>
+      t.lat && t.lng && inSpain(parseFloat(t.lat), parseFloat(t.lng))
+    );
+    updateTrainMarkers(trains);
+    console.log('[Trenes] ' + trains.length + ' trenes en España');
+  } catch(e) {
+    console.warn('[Trenes] Error RDT:', e.message);
+  }
+}
+
+function getTrainColor(type) {
+  if (!type) return '#aaaaaa';
+  const t = type.toUpperCase();
+  if (t.includes('AVE') || t.includes('AV')) return '#dc3545';
+  if (t.includes('ALVI') || t.includes('ALVIA')) return '#ff6b35';
+  if (t.includes('INT') || t.includes('INTER')) return '#fd7e14';
+  if (t.includes('MD') || t.includes('MEDIA')) return '#ffc107';
+  if (t.includes('REG') || t.includes('REGI')) return '#28a745';
+  if (t.includes('CER') || t.includes('C-') || t.includes('R-') || t.includes('S-')) return '#17a2b8';
+  return '#6c757d';
+}
+
+function getTrainIcon(type) {
+  const color = getTrainColor(type);
+  const label = type ? type.substring(0, 3).toUpperCase() : '🚆';
+  return L.divIcon({
+    className: '',
+    html: `<div style="
+      background:${color};
+      color:#fff;
+      font-size:9px;
+      font-weight:700;
+      padding:2px 5px;
+      border-radius:3px;
+      border:1px solid rgba(255,255,255,0.3);
+      white-space:nowrap;
+      box-shadow:0 1px 4px rgba(0,0,0,0.5);
+      cursor:pointer;
+    ">${label}</div>`,
+    iconAnchor: [18, 10]
+  });
+}
+
+function updateTrainMarkers(trains) {
+  if (!trainLayer) return;
+  trainLayer.clearLayers();
+  trainData = {};
+
+  trains.forEach(t => {
+    const lat = parseFloat(t.lat);
+    const lng = parseFloat(t.lng);
+    if (isNaN(lat) || isNaN(lng)) return;
+
+    const id = t.id || t.train_id || (lat + ',' + lng);
+    trainData[id] = { lat, lng, type: t.type || t.train_type, name: t.name || t.train_name, id };
+
+    const marker = L.marker([lat, lng], { icon: getTrainIcon(t.type || t.train_type) });
+    marker.bindPopup(trainPopup(t), { maxWidth: 280 });
+    marker.addTo(trainLayer);
+  });
+}
+
+function trainPopup(t) {
+  const type = t.type || t.train_type || '—';
+  const name = t.name || t.train_name || '—';
+  const origin = t.origin || t.from || '—';
+  const dest = t.destination || t.to || '—';
+  const delay = t.delay != null ? (t.delay > 0 ? `+${t.delay} min` : 'En hora') : '—';
+  const color = getTrainColor(type);
+  return `
+    <div style="font-family:sans-serif;font-size:13px;min-width:200px;">
+      <div style="background:${color};color:#fff;padding:6px 10px;border-radius:4px 4px 0 0;font-weight:700;font-size:14px;margin:-10px -10px 8px;">
+        🚆 ${esc(type)} · ${esc(name)}
       </div>
-    </div>
-  `;
-
-  mapContainer.innerHTML = iframeCercanias + iframeLR + tabsHtml + fallbackMsg;
-
-  // Detectar si iframe fue bloqueado (X-Frame-Options)
-  const ifrCercanias = document.getElementById('visor-cercanias');
-  if (ifrCercanias) {
-    ifrCercanias.addEventListener('error', showFallback);
-    // Timeout: si en 8s el iframe no cargó nada, mostrar fallback
-    setTimeout(() => {
-      try {
-        const doc = ifrCercanias.contentDocument;
-        if (!doc || doc.URL === 'about:blank') showFallback();
-      } catch(e) {
-        // Cross-origin = iframe SÍ cargó (es el comportamiento esperado)
-        // Si lanza SecurityError, el iframe está cargando normalmente
-        console.log('[Visor] Renfe iframe cargando (cross-origin OK)');
-      }
-    }, 8000);
-  }
-
-  console.log('[AvizorCECON] Visores oficiales Renfe inicializados');
+      <div style="line-height:1.6;">
+        <b>Origen:</b> ${esc(origin)}<br>
+        <b>Destino:</b> ${esc(dest)}<br>
+        <b>Retraso:</b> <span style="color:${t.delay > 0 ? '#dc3545' : '#28a745'}">${esc(delay)}</span><br>
+        <b>Pos:</b> ${parseFloat(t.lat).toFixed(4)}°N, ${parseFloat(t.lng).toFixed(4)}°E
+      </div>
+    </div>`;
 }
 
-function switchVisor(type) {
-  const ifrC = document.getElementById('visor-cercanias');
-  const ifrL = document.getElementById('visor-ld');
-  const tabC = document.getElementById('tab-cercanias');
-  const tabL = document.getElementById('tab-ld');
-  if (!ifrC || !ifrL) return;
-
-  const activeStyle = 'background:rgba(100,180,255,0.2);border:1px solid rgba(100,180,255,0.4);color:#58a6ff;';
-  const inactiveStyle = 'background:transparent;border:1px solid rgba(255,255,255,0.1);color:rgba(255,255,255,0.5);';
-
-  if (type === 'cercanias') {
-    ifrC.style.display = 'block';
-    ifrL.style.display = 'none';
-    tabC.style.cssText += activeStyle;
-    tabL.style.cssText += inactiveStyle;
-  } else {
-    ifrC.style.display = 'none';
-    ifrL.style.display = 'block';
-    tabC.style.cssText += inactiveStyle;
-    tabL.style.cssText += activeStyle;
-  }
+function interpolateTrains() {
+  /* placeholder — se puede añadir interpolación suave después */
 }
 
-function showFallback() {
-  const fallback = document.getElementById('visor-fallback');
-  const tabs = document.getElementById('renfe-tabs');
-  const ifrC = document.getElementById('visor-cercanias');
-  const ifrL = document.getElementById('visor-ld');
-  if (fallback) fallback.style.display = 'block';
-  if (tabs) tabs.style.display = 'none';
-  if (ifrC) ifrC.style.display = 'none';
-  if (ifrL) ifrL.style.display = 'none';
-}
-
-/* ---- Stubs para compatibilidad con el resto del código ---- */
-function loadRealTimeTrains() { /* datos vienen del visor Renfe */ }
-function loadRedFerroviaria()  { /* líneas vienen del visor Renfe */ }
-function loadAdifStations()    { /* estaciones vienen del visor Renfe */ }
-function updateTrainPositions() {}
-function checkTrainAlerts() {}
-function interpolateTrains() {}
-
-/* ==========================================
-   UTILIDADES — se mantienen para los otros módulos
-   ========================================== */
-
-function esc(str) {
-  if (!str) return '';
-  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-/* ---- Panel lateral: alertas e info ---- */
+/* ========== PANEL LATERAL ========== */
 function openPanel(type) {
   pendingEventType = type;
   const panel = document.getElementById('sidePanel');
@@ -180,57 +179,48 @@ function openPanel(type) {
   if (!panel) return;
 
   const titles = {
-    informes:   '📋 Informes',
-    operativa:  '📅 Operativa del día',
-    asistente:  '🤖 Asistente IA',
-    feed:       '📡 Feed en tiempo real',
-    alertas:    '🚨 Alertas activas'
+    informes:  '📋 Informes',
+    operativa: '📅 Operativa del día',
+    asistente: '🤖 Asistente IA',
+    feed:      '📡 Feed tiempo real',
+    alertas:   '🚨 Alertas activas'
   };
   if (title) title.textContent = titles[type] || type;
 
   if (type === 'alertas') {
     renderAlertsPanel(body);
-  } else if (type === 'feed') {
-    renderFeedPanel(body);
   } else {
     if (body) body.innerHTML = `<div style="color:rgba(255,255,255,0.4);text-align:center;padding:40px;font-size:14px;">
-      Panel <b>${titles[type]}</b> en desarrollo
+      Panel <b>${titles[type] || type}</b> en desarrollo
     </div>`;
   }
-
   panel.classList.add('open');
 }
 
 function closePanel() {
-  const panel = document.getElementById('sidePanel');
-  if (panel) panel.classList.remove('open');
+  const p = document.getElementById('sidePanel');
+  if (p) p.classList.remove('open');
 }
 
 function renderAlertsPanel(body) {
   if (!body) return;
   const alerts = Object.values(activeAlerts);
-  if (alerts.length === 0) {
-    body.innerHTML = `<div style="color:rgba(255,255,255,0.4);text-align:center;padding:40px;font-size:14px;">
-      ✅ Sin alertas activas
-    </div>`;
+  if (!alerts.length) {
+    body.innerHTML = `<div style="color:rgba(255,255,255,0.4);text-align:center;padding:40px;">✅ Sin alertas activas</div>`;
     return;
   }
   body.innerHTML = alerts.map(a => `
-    <div style="background:rgba(220,53,69,0.1);border:1px solid rgba(220,53,69,0.3);border-radius:6px;padding:12px;margin-bottom:8px;">
-      <div style="color:#ff6b6b;font-weight:600;font-size:13px;">${esc(a.text)}</div>
+    <div style="background:rgba(220,53,69,0.1);border:1px solid rgba(220,53,69,0.3);border-radius:6px;padding:10px;margin-bottom:8px;">
+      <div style="color:#ff6b6b;font-weight:600;">${esc(a.text)}</div>
       <div style="color:rgba(255,255,255,0.4);font-size:11px;margin-top:4px;">${new Date(a.ts).toLocaleTimeString('es-ES')}</div>
-    </div>
-  `).join('');
+    </div>`).join('');
 }
 
-function renderFeedPanel(body) {
-  if (!body) return;
-  body.innerHTML = `<div style="color:rgba(255,255,255,0.4);text-align:center;padding:40px;font-size:14px;">
-    📡 Feed en desarrollo — conectando con Supabase
-  </div>`;
-}
-
-/* ---- Compatibilidad con botones de capa existentes ---- */
 function toggleLayer(name) {
-  console.log('[Layers] Toggle:', name, '(visores Renfe activos)');
+  console.log('[Layers] Toggle:', name);
+}
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
