@@ -229,6 +229,7 @@ function trainPopupHtml(t, delay) {
     <div class="popup-title">${esc(t.train_number || t.circulacion || 'Tren')}</div>
     <div class="popup-row"><span class="popup-label">Origen</span><span class="popup-value">${esc(t.origin || t.origen || '-')}</span></div>
     <div class="popup-row"><span class="popup-label">Destino</span><span class="popup-value">${esc(t.destination || t.destino || '-')}</span></div>
+    <div class="popup-row"><span class="popup-label">Próx. estación</span><span class="popup-value">${esc(t.nextStation || "-")}</span></div>
     <div class="popup-row"><span class="popup-label">Retraso</span><span class="popup-value ${delay > 0 ? 'text-red' : 'text-green'}">${delay > 0 ? `+${delay} min` : 'En hora'}</span></div>
   `;
 }
@@ -383,54 +384,76 @@ function pulseNavBtn(moduleId) {
    GTFS-RT FALLBACK
    ========================================== */
 async function tryGTFSRT() {
-  // Endpoints oficiales de Renfe (data.renfe.com) - accesibles desde browser
-  const endpoints = [
-    { url: 'https://gtfsrt.renfe.com/vehicle_positions_LD.json', label: 'AV/LD/MD' },
-    { url: 'https://gtfsrt.renfe.com/vehicle_positions_CER.json', label: 'Cercanias' }
+  // ── Fuente principal: RadarDeTrenes API (gratuita, sin API key, CORS abierto) ──
+  // https://radardetrenes.com/docs
+  let totalLoaded = 0;
+
+  const rdtEndpoints = [
+    { url: 'https://radardetrenes.com/api/v1/fleet?type=ld',      label: 'LD/AVE' },
+    { url: 'https://radardetrenes.com/api/v1/fleet?type=commuter', label: 'Cercanias' }
   ];
 
-  let totalLoaded = 0;
-  for (const ep of endpoints) {
+  for (const ep of rdtEndpoints) {
     try {
-      const res = await fetch(ep.url, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) { console.warn('[Trenes] Error', ep.label, res.status); continue; }
+      const res = await fetch(ep.url, {
+        headers: { 'User-Agent': 'AvizorCECON/1.0' },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!res.ok) { console.warn('[Trenes] RDT', ep.label, res.status); continue; }
       const data = await res.json();
-      // GTFS-RT JSON: { entity: [ { vehicle: { position: {latitude,longitude}, trip, vehicle } } ] }
-      const entities = data.entity || data.Entities || [];
-      const trains = entities
-        .filter(e => e.vehicle && e.vehicle.position)
-        .map(e => {
-          const v = e.vehicle;
-          const pos = v.position;
-          const trip = v.trip || {};
-          const veh = v.vehicle || {};
-          return {
-            lat:          pos.latitude,
-            lng:          pos.longitude,
-            speed:        pos.speed || 0,
-            bearing:      pos.bearing || 0,
-            train_number: trip.trip_id || veh.label || e.id,
-            route_id:     trip.route_id || '',
-            label:        veh.label || trip.trip_id || '',
-            delay:        0,
-            type:         ep.label
-          };
-        })
-        .filter(t => t.lat && t.lng);
+      const trains = (data.trains || []).map(t => ({
+        lat:          t.latitude,
+        lng:          t.longitude,
+        train_number: t.trainCode || t.id,
+        label:        t.productName || '',
+        delay:        t.delayMinutes || 0,
+        origin:       t.originName || '',
+        destination:  t.destinationName || '',
+        nextStation:  t.nextStationName || '',
+        type:         ep.label,
+        speed: 0, bearing: 0
+      })).filter(t => t.lat && t.lng);
 
       if (trains.length > 0) {
         updateTrainPositions(trains);
         checkTrainAlerts(trains);
         totalLoaded += trains.length;
-        console.log('[Trenes]', ep.label, ':', trains.length, 'trenes activos');
+        console.log('[Trenes]', ep.label, ':', trains.length, 'trenes. Actualizado:', data.updatedAt || 'n/d');
       }
-    } catch(e) {
-      console.warn('[Trenes] No se pudo cargar', ep.label, ':', e.message);
+    } catch(e) { console.warn('[Trenes] RDT falló', ep.label, e.message); }
+  }
+
+  // Fallback GTFS-RT de Renfe si RadarDeTrenes no respondió
+  if (totalLoaded === 0) {
+    console.warn('[Trenes] RadarDeTrenes sin datos, intentando GTFS-RT Renfe...');
+    for (const ep of [
+      { url: 'https://gtfsrt.renfe.com/vehicle_positions_LD.json',  label: 'AV/LD/MD' },
+      { url: 'https://gtfsrt.renfe.com/vehicle_positions_CER.json', label: 'Cercanias' }
+    ]) {
+      try {
+        const res = await fetch(ep.url, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const trains = (data.entity || [])
+          .filter(e => e.vehicle?.position)
+          .map(e => {
+            const pos = e.vehicle.position;
+            const trip = e.vehicle.trip || {};
+            return { lat: pos.latitude, lng: pos.longitude,
+              train_number: trip.trip_id || e.id, label: '', delay: 0,
+              type: ep.label, speed: pos.speed || 0, bearing: pos.bearing || 0 };
+          }).filter(t => t.lat && t.lng);
+        if (trains.length > 0) {
+          updateTrainPositions(trains);
+          checkTrainAlerts(trains);
+          totalLoaded += trains.length;
+          console.log('[Trenes] GTFS-RT', ep.label, trains.length);
+        }
+      } catch(e) { console.warn('[Trenes] GTFS-RT falló', ep.label, e.message); }
     }
   }
-  if (totalLoaded === 0) {
-    console.warn('[Trenes] Sin datos. Los endpoints GTFS-RT de Renfe no responden desde este cliente.');
-  }
+
+  if (totalLoaded === 0) console.warn('[Trenes] Sin datos. Puede ser horario nocturno o festivo.');
 }
 
 /* ==========================================
