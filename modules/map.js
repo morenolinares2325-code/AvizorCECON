@@ -52,6 +52,15 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
+  // ── Capa OpenRailwayMap (geometría ferroviaria real, tiles OSM) ──
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> contributors',
+    subdomains: ['a','b','c'],
+    maxZoom: 19,
+    opacity: 0.6,
+    zIndex: 2
+  }).addTo(map);
+
   // Grupos de capas
   layers.lines       = L.layerGroup().addTo(map);
   layers.stations    = L.layerGroup().addTo(map);
