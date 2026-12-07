@@ -1,10 +1,9 @@
 /* ==========================================
    AVIZORCECON — CONFIG
-   Reemplaza con tus credenciales de Supabase
    ========================================== */
 
-const SUPABASE_URL  = 'https://TU_PROYECTO.supabase.co';      // ← Cambiar
-const SUPABASE_ANON = 'TU_CLAVE_ANON_PUBLICA';                 // ← Cambiar
+const SUPABASE_URL  = 'https://ssaxpevqigqoycggcrnu.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_u-5NZF0jZYy3ced5rFVOPw_B8ZRjIw8';
 
 // Nombre de la app
 const APP_NAME = 'AvizorCECON';
@@ -13,8 +12,6 @@ const APP_SUBTITLE = 'CECON · Centro de Coordinación y Control de Emergencias 
 // Versión
 const APP_VERSION = '1.0.0';
 
-// Supabase client (cargado vía CDN en index.html / app.html si se añade)
-// Por ahora las funciones usan fetch directo a la API REST de Supabase
 function supaFetch(endpoint, options = {}) {
   return fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
     headers: {
