@@ -53,12 +53,23 @@ function initMap() {
   }).addTo(map);
 
   // ── Capa OpenRailwayMap (geometría ferroviaria real, tiles OSM) ──
+  // Capa base ferroviaria: líneas coloreadas por velocidad máxima
   L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
     attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
     subdomains: ['a','b','c'],
     maxZoom: 19,
-    opacity: 0.75,
+    opacity: 0.80,
     zIndex: 2
+  }).addTo(map);
+
+  // Capa de señales y PKs (visible a partir de zoom 13)
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
+    attribution: '',
+    subdomains: ['a','b','c'],
+    maxZoom: 19,
+    minZoom: 13,
+    opacity: 0.85,
+    zIndex: 3
   }).addTo(map);
 
   // Grupos de capas
