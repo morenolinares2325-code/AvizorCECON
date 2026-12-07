@@ -52,8 +52,24 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
-  // ── Capa GeoJSON ferroviaria (Red Renfe sin metro/tranvía) ──
-  // Se carga después de que los grupos de capas estén listos (ver loadRedFerroviaria)
+  // ── Capa OpenRailwayMap (geometría real, metro atenuado con CSS) ──
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
+    subdomains: ['a','b','c'],
+    maxZoom: 19,
+    opacity: 0.80,
+    zIndex: 2,
+    className: 'orm-maxspeed-layer'
+  }).addTo(map);
+
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
+    attribution: '',
+    subdomains: ['a','b','c'],
+    maxZoom: 19,
+    minZoom: 13,
+    opacity: 0.85,
+    zIndex: 3
+  }).addTo(map);
 
   // Grupos de capas
   layers.lines       = L.layerGroup().addTo(map);
@@ -63,8 +79,7 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
-  // Líneas ferroviarias via GeoJSON local (red Renfe, sin metro ni tranvía)
-  loadRedFerroviaria();
+  // Líneas ferroviarias via OpenRailwayMap tiles
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)

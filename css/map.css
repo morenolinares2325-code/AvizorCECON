@@ -197,3 +197,11 @@
   display: block;
   margin-bottom: 2px;
 }
+
+/* Atenuar líneas grises de metro/tranvía en OpenRailwayMap
+   El filtro hue-rotate no afecta a los colores de velocidad (verde/amarillo/rojo)
+   pero sí reduce la saturación del gris metro */
+.orm-maxspeed-layer {
+  filter: saturate(1.4) brightness(0.75);
+  mix-blend-mode: screen;
+}
