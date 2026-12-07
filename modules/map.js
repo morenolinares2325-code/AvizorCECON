@@ -69,8 +69,8 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
-  loadAdifStations();
-  loadAdifLines();
+  // Líneas ferroviarias via OpenRailwayMap tiles (cargadas arriba como tileLayer)
+  // loadAdifStations y loadAdifLines eliminadas - Overpass no fiable
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)
