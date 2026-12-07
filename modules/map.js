@@ -52,15 +52,8 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
-  // ── Capa OpenRailwayMap (geometría real, metro atenuado con CSS) ──
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    opacity: 0.80,
-    zIndex: 2,
-    className: 'orm-maxspeed-layer'
-  }).addTo(map);
+  // ── Capa OpenRailwayMap filtrada (elimina gris metro/tranvía via canvas) ──
+  addFilteredRailwayLayer();
 
   L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
     attribution: '',
@@ -962,4 +955,74 @@ function loadRedFerroviaria() {
       }).addTo(map);
     })
     .catch(err => console.warn('[Red Ferroviaria] Error cargando GeoJSON:', err));
+}
+
+/* ==========================================
+   CAPA ORM CON FILTRO CANVAS (elimina metro gris)
+   ========================================== */
+function addFilteredRailwayLayer() {
+  // Clase custom que procesa cada tile con canvas para suprimir grises (metro/tranvía)
+  const FilteredTileLayer = L.TileLayer.extend({
+    createTile(coords, done) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, 256, 256);
+        const imageData = ctx.getImageData(0, 0, 256, 256);
+        const d = imageData.data;
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i+1], b = d[i+2], a = d[i+3];
+          if (a === 0) continue;
+
+          // Detectar píxeles grises (metro/tranvía/background OSM)
+          // Gris = R≈G≈B y no muy saturados
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          const saturation = max === 0 ? 0 : (max - min) / max;
+          const brightness = max / 255;
+
+          // Fondo blanco/crema del tile → transparente
+          if (r > 230 && g > 220 && b > 210) {
+            d[i+3] = 0;
+            continue;
+          }
+
+          // Gris metro/tranvía: baja saturación, no muy oscuro
+          if (saturation < 0.18 && brightness > 0.25) {
+            d[i+3] = 0; // transparente
+            continue;
+          }
+
+          // Líneas de baja velocidad (<100 km/h, típicamente verde oscuro OSM)
+          // Las dejamos pero más transparentes
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+
+        // Devolver canvas como imagen
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = 256;
+        tile.getContext('2d').drawImage(canvas, 0, 0);
+        done(null, tile);
+      };
+
+      img.onerror = (e) => done(e, null);
+      img.src = this.getTileUrl(coords);
+      return canvas;
+    }
+  });
+
+  new FilteredTileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
+    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
+    subdomains: ['a','b','c'],
+    maxZoom: 19,
+    zIndex: 2,
+    tileSize: 256
+  }).addTo(map);
 }
