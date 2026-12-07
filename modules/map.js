@@ -491,16 +491,31 @@ function loadAdifStationsFallback() {
    LÍNEAS FERROVIARIAS — OpenStreetMap / Overpass API
    ========================================== */
 async function loadAdifLines() {
-  // Solo red principal Renfe: sin metro, tranvía, mercancías ni cocheras
-  // Filtramos por usage=main/branch/high_speed y excluimos service=yard/siding/crossover
+  // Solo red Renfe principal: AVE, larga distancia, media distancia, Cercanías Renfe
+  // railway=rail con usage=high_speed/main/branch — excluye subway/tram/light_rail
   const query = `[out:json][timeout:90];
 (
   way["railway"="rail"]["usage"="high_speed"](35.0,-9.5,43.8,4.5);
   way["railway"="rail"]["usage"="main"](35.0,-9.5,43.8,4.5);
   way["railway"="rail"]["usage"="branch"](35.0,-9.5,43.8,4.5);
-  way["railway"="rail"]["service"="commuter"](35.0,-9.5,43.8,4.5);
 );
 out geom;`;
+
+  // Operadores de metro/tranvía a excluir en cliente
+  const EXCLUIR_OPERADORES = ['metro','metros','tmb','emt','metromadrid','metro de madrid',
+    'metro de barcelona','fgc','emt','ctm','tranvia','tram','tramway','renfe metro'];
+
+  function esMetroOTranvia(tags) {
+    const op = (tags.operator || '').toLowerCase();
+    const net = (tags.network || '').toLowerCase();
+    const name = (tags.name || '').toLowerCase();
+    if (EXCLUIR_OPERADORES.some(x => op.includes(x) || net.includes(x))) return true;
+    if (name.startsWith('l1') || name.startsWith('l2') || name.startsWith('l3') ||
+        name.startsWith('l4') || name.startsWith('l5') || name.startsWith('l6')) return true;
+    // Si tiene electrified=rail y gauge=1435 y NO tiene maxspeed = probablemente metro
+    if (tags.tunnel === 'yes' && !tags.maxspeed && tags.gauge === '1435') return true;
+    return false;
+  }
 
   function getLineStyle(tags) {
     const maxspeed = parseInt(tags.maxspeed || '0');
@@ -508,7 +523,6 @@ out geom;`;
     if (usage === 'high_speed' || maxspeed >= 200) return { color: '#e53e3e', weight: 3 };
     if (usage === 'main' && maxspeed >= 140)        return { color: '#ed8936', weight: 2.5 };
     if (usage === 'main')                            return { color: '#48bb78', weight: 2 };
-    if (tags.service === 'commuter')                return { color: '#63b3ed', weight: 1.5 };
     return { color: '#48bb78', weight: 1.5 };
   }
 
@@ -535,6 +549,7 @@ out geom;`;
         const coords = el.geometry.map(g => [g.lat, g.lon]);
         if (coords.length < 2) return;
         const tags  = el.tags || {};
+        if (esMetroOTranvia(tags)) return; // filtrar metro/tranvía
         const style = getLineStyle(tags);
         L.polyline(coords, { ...style, opacity: 0.80 }).bindPopup(`
           <div class="popup-title">🛤️ ${tags.name || 'Vía ferroviaria'}</div>
