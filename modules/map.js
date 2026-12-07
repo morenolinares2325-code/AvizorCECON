@@ -52,17 +52,8 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
-  // ── Capa OpenRailwayMap filtrada (elimina gris metro/tranvía via canvas) ──
-  addFilteredRailwayLayer();
-
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
-    attribution: '',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    minZoom: 13,
-    opacity: 0.85,
-    zIndex: 3
-  }).addTo(map);
+  // ── Red ferroviaria Renfe: GeoJSON via Overpass desde el navegador ──
+  loadRedFerroviaria();
 
   // Grupos de capas
   layers.lines       = L.layerGroup().addTo(map);
@@ -72,7 +63,6 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
-  // Líneas ferroviarias via OpenRailwayMap tiles
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)
@@ -916,113 +906,116 @@ function esc(str) {
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 }
 
+
+
+
+
 /* ==========================================
-   RED FERROVIARIA GEOJSON (Renfe, sin metro)
+   RED FERROVIARIA — Overpass desde navegador
+   Si falla → GeoJSON local de alta calidad
    ========================================== */
-function loadRedFerroviaria() {
+
+let railwayGeoLayer = null;
+
+async function loadRedFerroviaria() {
+  // Query Overpass: solo vías Renfe/ADIF (rail principal, sin metro, tranvía, industrial)
+  const query = `
+[out:json][timeout:60];
+(
+  way["railway"="rail"]["usage"="main"]["service"!~"."]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["usage"="branch"]["service"!~"."]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
+  way["railway"="rail"]["highspeed"="yes"]["tunnel"!="yes"](34.0,-9.5,43.8,4.5);
+);
+out geom qt;`;
+
+  const mirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.karte.io/api/interpreter',
+    'https://overpass.openstreetmap.ru/api/interpreter'
+  ];
+
+  let data = null;
+  for (const url of mirrors) {
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(55000)
+      });
+      if (r.ok) {
+        data = await r.json();
+        if (data?.elements?.length > 0) { console.log('[Rail] Overpass OK:', url, data.elements.length, 'ways'); break; }
+      }
+    } catch(e) { console.warn('[Rail] Mirror falló:', url, e.message); }
+  }
+
+  if (data?.elements?.length > 0) {
+    renderRailwayOSM(data.elements);
+  } else {
+    console.warn('[Rail] Overpass no disponible, cargando GeoJSON local');
+    loadRailwayGeoJSON();
+  }
+}
+
+function getColorByTags(tags) {
+  const maxspeed = parseInt(tags.maxspeed || tags['maxspeed:type'] || '0');
+  const highspeed = tags.highspeed === 'yes';
+  const usage = tags.usage || '';
+
+  if (highspeed || maxspeed >= 200) return { color: '#e53935', weight: 4 };   // AVE rojo
+  if (maxspeed >= 140 || usage === 'main') return { color: '#FF8C00', weight: 3 }; // LD naranja
+  if (maxspeed >= 100 || usage === 'branch') return { color: '#43A047', weight: 2.5 }; // MD verde
+  return { color: '#1565C0', weight: 2 }; // Cercanías azul
+}
+
+function renderRailwayOSM(elements) {
+  if (railwayGeoLayer) map.removeLayer(railwayGeoLayer);
+  const layerGroup = L.layerGroup();
+
+  elements.forEach(el => {
+    if (!el.geometry || el.geometry.length < 2) return;
+    const coords = el.geometry.map(p => [p.lat, p.lon]);
+    const { color, weight } = getColorByTags(el.tags || {});
+    const polyline = L.polyline(coords, {
+      color, weight, opacity: 0.9,
+      lineJoin: 'round', lineCap: 'round'
+    });
+
+    const tags = el.tags || {};
+    const name = tags.name || tags['name:es'] || tags.ref || 'Línea ferroviaria';
+    const speed = tags.maxspeed ? ` · ${tags.maxspeed} km/h` : '';
+    const usage = tags.usage ? ` · ${tags.usage}` : '';
+    polyline.bindTooltip(`<b>${name}</b><small>${usage}${speed}</small>`, {
+      sticky: true, className: 'rail-tooltip'
+    });
+
+    layerGroup.addLayer(polyline);
+  });
+
+  railwayGeoLayer = layerGroup;
+  layerGroup.addTo(map);
+}
+
+function loadRailwayGeoJSON() {
   fetch('assets/data/red-ferroviaria.geojson?v=20261207a')
     .then(r => r.json())
     .then(geojson => {
-      const colorMap = {
-        'AVE':              '#CC0000',
-        'Larga Distancia':  '#FF6600',
-        'Media Distancia':  '#009900',
-        'Cercanías':        '#0055AA'
-      };
-      const widthMap = {
-        'AVE':              5,
-        'Larga Distancia':  3,
-        'Media Distancia':  2.5,
-        'Cercanías':        2
-      };
-
-      L.geoJSON(geojson, {
-        style: feature => {
-          const tipo = feature.properties.tipo;
+      if (railwayGeoLayer) map.removeLayer(railwayGeoLayer);
+      railwayGeoLayer = L.geoJSON(geojson, {
+        style: f => {
+          const t = f.properties.tipo;
           return {
-            color:   colorMap[tipo] || '#888',
-            weight:  widthMap[tipo] || 2,
+            color: t === 'AVE' ? '#e53935' : t === 'Larga Distancia' ? '#FF8C00' : t === 'Media Distancia' ? '#43A047' : '#1565C0',
+            weight: t === 'AVE' ? 4 : t === 'Larga Distancia' ? 3 : 2.5,
             opacity: 0.9
           };
         },
-        onEachFeature: (feature, layer) => {
-          const p = feature.properties;
-          layer.bindTooltip(
-            `<b>${p.name}</b><br><small>${p.tipo}${p.velocidad ? ' · ' + p.velocidad + ' km/h' : ''}</small>`,
-            { sticky: true, className: 'rail-tooltip' }
-          );
+        onEachFeature: (f, layer) => {
+          layer.bindTooltip(`<b>${f.properties.name}</b><small> · ${f.properties.tipo}</small>`, {
+            sticky: true, className: 'rail-tooltip'
+          });
         }
       }).addTo(map);
     })
-    .catch(err => console.warn('[Red Ferroviaria] Error cargando GeoJSON:', err));
-}
-
-/* ==========================================
-   CAPA ORM CON FILTRO CANVAS (elimina metro gris)
-   ========================================== */
-function addFilteredRailwayLayer() {
-  // Clase custom que procesa cada tile con canvas para suprimir grises (metro/tranvía)
-  const FilteredTileLayer = L.TileLayer.extend({
-    createTile(coords, done) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, 256, 256);
-        const imageData = ctx.getImageData(0, 0, 256, 256);
-        const d = imageData.data;
-
-        for (let i = 0; i < d.length; i += 4) {
-          const r = d[i], g = d[i+1], b = d[i+2], a = d[i+3];
-          if (a === 0) continue;
-
-          // Detectar píxeles grises (metro/tranvía/background OSM)
-          // Gris = R≈G≈B y no muy saturados
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const saturation = max === 0 ? 0 : (max - min) / max;
-          const brightness = max / 255;
-
-          // Fondo blanco/crema del tile → transparente
-          if (r > 230 && g > 220 && b > 210) {
-            d[i+3] = 0;
-            continue;
-          }
-
-          // Gris metro/tranvía: baja saturación, no muy oscuro
-          if (saturation < 0.18 && brightness > 0.25) {
-            d[i+3] = 0; // transparente
-            continue;
-          }
-
-          // Líneas de baja velocidad (<100 km/h, típicamente verde oscuro OSM)
-          // Las dejamos pero más transparentes
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-
-        // Devolver canvas como imagen
-        const tile = document.createElement('canvas');
-        tile.width = tile.height = 256;
-        tile.getContext('2d').drawImage(canvas, 0, 0);
-        done(null, tile);
-      };
-
-      img.onerror = (e) => done(e, null);
-      img.src = this.getTileUrl(coords);
-      return canvas;
-    }
-  });
-
-  new FilteredTileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    zIndex: 2,
-    tileSize: 256
-  }).addTo(map);
+    .catch(e => console.error('[Rail] GeoJSON local falló:', e));
 }
