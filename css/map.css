@@ -181,3 +181,19 @@
   background: #161b22;
   box-shadow: 0 1px 4px rgba(0,0,0,0.4);
 }
+
+/* Tooltip líneas ferroviarias */
+.rail-tooltip {
+  background: rgba(10, 20, 35, 0.92);
+  border: 1px solid rgba(100, 180, 255, 0.4);
+  border-radius: 4px;
+  color: #e8f4ff;
+  font-size: 12px;
+  padding: 4px 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+}
+.rail-tooltip b {
+  color: #aad4ff;
+  display: block;
+  margin-bottom: 2px;
+}

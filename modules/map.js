@@ -52,25 +52,8 @@ function initMap() {
     maxZoom: 19
   }).addTo(map);
 
-  // ── Capa OpenRailwayMap (geometría ferroviaria real, tiles OSM) ──
-  // Capa base ferroviaria: líneas coloreadas por velocidad máxima
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
-    attribution: '© <a href="https://www.openrailwaymap.org/">OpenRailwayMap</a>',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    opacity: 0.80,
-    zIndex: 2
-  }).addTo(map);
-
-  // Capa de señales y PKs (visible a partir de zoom 13)
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/signals/{z}/{x}/{y}.png', {
-    attribution: '',
-    subdomains: ['a','b','c'],
-    maxZoom: 19,
-    minZoom: 13,
-    opacity: 0.85,
-    zIndex: 3
-  }).addTo(map);
+  // ── Capa GeoJSON ferroviaria (Red Renfe sin metro/tranvía) ──
+  // Se carga después de que los grupos de capas estén listos (ver loadRedFerroviaria)
 
   // Grupos de capas
   layers.lines       = L.layerGroup().addTo(map);
@@ -80,8 +63,8 @@ function initMap() {
   layers.workshops   = L.layerGroup();   // off por defecto
   layers.substations = L.layerGroup();   // off por defecto
 
-  // Líneas ferroviarias via OpenRailwayMap tiles (cargadas arriba como tileLayer)
-  // loadAdifStations y loadAdifLines eliminadas - Overpass no fiable
+  // Líneas ferroviarias via GeoJSON local (red Renfe, sin metro ni tranvía)
+  loadRedFerroviaria();
   loadRealTimeTrains();
 
   // Refresco cada 15s (antes 30s)
@@ -923,4 +906,45 @@ function formatTime(iso) {
 function esc(str) {
   return String(str || '').replace(/[&<>"']/g, c =>
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+/* ==========================================
+   RED FERROVIARIA GEOJSON (Renfe, sin metro)
+   ========================================== */
+function loadRedFerroviaria() {
+  fetch('assets/data/red-ferroviaria.geojson?v=20261207a')
+    .then(r => r.json())
+    .then(geojson => {
+      const colorMap = {
+        'AVE':              '#CC0000',
+        'Larga Distancia':  '#FF6600',
+        'Media Distancia':  '#009900',
+        'Cercanías':        '#0055AA'
+      };
+      const widthMap = {
+        'AVE':              5,
+        'Larga Distancia':  3,
+        'Media Distancia':  2.5,
+        'Cercanías':        2
+      };
+
+      L.geoJSON(geojson, {
+        style: feature => {
+          const tipo = feature.properties.tipo;
+          return {
+            color:   colorMap[tipo] || '#888',
+            weight:  widthMap[tipo] || 2,
+            opacity: 0.9
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties;
+          layer.bindTooltip(
+            `<b>${p.name}</b><br><small>${p.tipo}${p.velocidad ? ' · ' + p.velocidad + ' km/h' : ''}</small>`,
+            { sticky: true, className: 'rail-tooltip' }
+          );
+        }
+      }).addTo(map);
+    })
+    .catch(err => console.warn('[Red Ferroviaria] Error cargando GeoJSON:', err));
 }
