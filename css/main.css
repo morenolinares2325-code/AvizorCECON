@@ -1530,10 +1530,10 @@ select option { background: var(--bg-elevated); }
 }
 
 .header-logo-cecon {
-  height: 32px;
+  height: 38px;
   width: auto;
-  /* Logo CECON oscuro, encaja en el topbar oscuro */
   border-radius: 4px;
+  /* Fondo oscuro propio del logo, encaja bien */
 }
 
 .header-logo-interior {
