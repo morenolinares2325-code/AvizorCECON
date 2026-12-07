@@ -1510,3 +1510,43 @@ select option { background: var(--bg-elevated); }
   transition: color 0.2s, border-color 0.2s;
 }
 .legal-link:hover { color: var(--text-secondary); border-color: var(--text-secondary); }
+
+/* ==========================================
+   LOGOS INSTITUCIONALES — HEADER
+   ========================================== */
+.header-logo {
+  object-fit: contain;
+  flex-shrink: 0;
+  /* Fondo blanco semi-transparente para logos que necesiten contraste */
+}
+
+.header-logo-renfe {
+  height: 28px;
+  width: auto;
+  /* El logo Renfe tiene fondo blanco, se ve bien */
+  background: white;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.header-logo-cecon {
+  height: 32px;
+  width: auto;
+  /* Logo CECON oscuro, encaja en el topbar oscuro */
+  border-radius: 4px;
+}
+
+.header-logo-interior {
+  height: 26px;
+  width: auto;
+  /* Logo Ministerio tiene fondo amarillo propio */
+  border-radius: 4px;
+  opacity: 0.92;
+}
+
+.header-logo-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+  flex-shrink: 0;
+}
