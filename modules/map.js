@@ -460,54 +460,39 @@ async function tryGTFSRT() {
    ESTACIONES FERROVIARIAS — OpenStreetMap / Overpass API
    ========================================== */
 async function loadAdifStations() {
-  const query = `[out:json][timeout:30];
-area["ISO3166-1"="ES"][admin_level=2]->.spain;
-(
-  node["railway"="station"](area.spain);
-  node["railway"="halt"](area.spain);
-);
-out body;`;
-
-  const stMirrors = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.karte.io/api/interpreter',
-    'https://overpass.openstreetmap.ru/api/interpreter'
-  ];
-  let stRes = null;
-  for (const m of stMirrors) {
-    try {
-      stRes = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(25000) });
-      if (stRes.ok) { console.log('[Estaciones] Mirror OK:', m); break; }
-    } catch(e) { console.warn('[Estaciones] Mirror falló:', m); }
-  }
+  // ── RadarDeTrenes /api/v1/stations — estaciones con coords reales, sin Overpass ──
   try {
-    const res = stRes;
-    if (!res || !res.ok) throw new Error('Todos los mirrors fallaron');
+    const res = await fetch('https://radardetrenes.com/api/v1/stations', {
+      headers: { 'User-Agent': 'AvizorCECON/1.0' },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) throw new Error('RDT stations ' + res.status);
     const data = await res.json();
+    const stations = data.stations || [];
+    if (stations.length === 0) throw new Error('Sin estaciones');
 
-    data.elements.forEach(el => {
-      if (!el.lat || !el.lon) return;
-      const p = el.tags || {};
-      const name = p.name || p['name:es'] || 'Estación';
-      const isMain = p.train === 'yes' || p.station === 'main' || p.usage === 'main';
+    stations.forEach(st => {
+      if (!st.latitude || !st.longitude) return;
+      const isMain = st.type === 'long_distance' || st.type === 'high_speed';
 
-      L.circleMarker([el.lat, el.lon], {
-        radius:      isMain ? 7 : 4,
+      L.circleMarker([st.latitude, st.longitude], {
+        radius:      isMain ? 6 : 3.5,
         fillColor:   isMain ? '#ffffff' : '#58a6ff',
-        fillOpacity: isMain ? 0.95 : 0.75,
+        fillOpacity: isMain ? 0.95 : 0.7,
         color:       '#0d1117',
         weight:      1.5
       }).bindPopup(`
-        <div class="popup-title">🚉 ${name}</div>
-        ${p.operator ? `<div class="popup-row"><span class="popup-label">Operador</span><span class="popup-value">${p.operator}</span></div>` : ''}
-        ${p.network  ? `<div class="popup-row"><span class="popup-label">Red</span><span class="popup-value">${p.network}</span></div>` : ''}
-        <div class="popup-row"><span class="popup-label">Coord.</span><span class="popup-value">${el.lat.toFixed(4)}, ${el.lon.toFixed(4)}</span></div>
+        <div class="popup-title">🚉 ${st.name}</div>
+        <div class="popup-row"><span class="popup-label">Código</span><span class="popup-value">${st.code}</span></div>
+        <div class="popup-row"><span class="popup-label">Tipo</span><span class="popup-value">${st.type || '-'}</span></div>
+        ${st.province ? `<div class="popup-row"><span class="popup-label">Provincia</span><span class="popup-value">${st.province}</span></div>` : ''}
+        <div class="popup-row"><span class="popup-label">Coord.</span><span class="popup-value">${st.latitude.toFixed(4)}, ${st.longitude.toFixed(4)}</span></div>
       `).addTo(layers.stations);
     });
 
-    console.log('Estaciones OSM cargadas: ' + data.elements.length);
-  } catch (e) {
-    console.warn('Overpass falló, usando estaciones fijas:', e.message);
+    console.log('[Estaciones] RadarDeTrenes:', stations.length, 'estaciones');
+  } catch(e) {
+    console.warn('[Estaciones] RDT falló:', e.message, '— usando fallback');
     loadAdifStationsFallback();
   }
 }
@@ -995,87 +980,52 @@ function esc(str) {
 let railwayGeoLayer = null;
 
 async function loadRedFerroviaria() {
-  // Query Overpass: solo vías Renfe/ADIF (rail principal, sin metro, tranvía, industrial)
-  const query = `
-[out:json][timeout:60];
-(
-  way["railway"="rail"]["usage"="main"]["service"!~"."](34.0,-9.5,43.8,4.5);
-  way["railway"="rail"]["usage"="branch"]["service"!~"."](34.0,-9.5,43.8,4.5);
-  way["railway"="rail"]["highspeed"="yes"]["service"!~"."](34.0,-9.5,43.8,4.5);
-)->.renfe;
-way["railway"~"subway|tram|light_rail|narrow_gauge|miniature|funicular"](34.0,-9.5,43.8,4.5)->.excluir;
-(way.renfe; - way.excluir;);
-out geom qt;`;
-
-  const mirrors = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.karte.io/api/interpreter',
-    'https://overpass.openstreetmap.ru/api/interpreter'
-  ];
-
-  let data = null;
-  for (const url of mirrors) {
-    try {
-      const r = await fetch(url, {
-        method: 'POST',
-        body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(55000)
-      });
-      if (r.ok) {
-        data = await r.json();
-        if (data?.elements?.length > 0) { console.log('[Rail] Overpass OK:', url, data.elements.length, 'ways'); break; }
-      }
-    } catch(e) { console.warn('[Rail] Mirror falló:', url, e.message); }
-  }
-
-  if (data?.elements?.length > 0) {
-    renderRailwayOSM(data.elements);
-  } else {
-    console.warn('[Rail] Overpass no disponible, cargando GeoJSON local');
+  // ── RadarDeTrenes /api/v1/lines — 70 líneas con GeoJSON real y colores oficiales ──
+  // Sin Overpass, sin esperas, carga inmediata
+  try {
+    const res = await fetch('https://radardetrenes.com/api/v1/lines', {
+      headers: { 'User-Agent': 'AvizorCECON/1.0' },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) throw new Error('RDT lines ' + res.status);
+    const data = await res.json();
+    const lines = data.lines || [];
+    if (lines.length === 0) throw new Error('Sin líneas');
+    renderRDTLines(lines);
+    console.log('[Rail] RadarDeTrenes:', lines.length, 'líneas cargadas');
+  } catch(e) {
+    console.warn('[Rail] RadarDeTrenes falló:', e.message, '— usando GeoJSON local');
     loadRailwayGeoJSON();
   }
 }
 
-function getColorByTags(tags) {
-  const maxspeed = parseInt(tags.maxspeed || '0');
-  const highspeed = tags.highspeed === 'yes';
-  const usage = tags.usage || '';
-  const electrified = tags.electrified || '';
-  const gauge = tags.gauge || '';
-
-  // Excluir explícitamente metro y tranvía aunque lleguen como railway=rail
-  const name = (tags.name || '').toLowerCase();
-  if (name.includes('metro') || name.includes('cercaní') === false && gauge === '1000') return null;
-
-  if (highspeed || maxspeed >= 200) return { color: '#e53935', weight: 4.5 };   // AVE
-  if (maxspeed >= 160 || (usage === 'main' && maxspeed >= 140)) return { color: '#FF8C00', weight: 3.5 }; // LD
-  if (maxspeed >= 100 || usage === 'main') return { color: '#43A047', weight: 2.5 }; // MD
-  if (usage === 'branch' || maxspeed >= 60) return { color: '#1E88E5', weight: 2 }; // Cercanías
-  return { color: '#1E88E5', weight: 1.8 };
-}
-
-function renderRailwayOSM(elements) {
+function renderRDTLines(lines) {
   if (railwayGeoLayer) map.removeLayer(railwayGeoLayer);
   const layerGroup = L.layerGroup();
 
-  elements.forEach(el => {
-    if (!el.geometry || el.geometry.length < 2) return;
-    const style = getColorByTags(el.tags || {});
-    if (!style) return; // filtrado (metro, etc.)
-    const coords = el.geometry.map(p => [p.lat, p.lon]);
-    const { color, weight } = style;
+  lines.forEach(line => {
+    const geo = line.geometry;
+    if (!geo || !geo.coordinates || geo.coordinates.length < 2) return;
+
+    // RDT devuelve [lng, lat] — Leaflet necesita [lat, lng]
+    const coords = geo.coordinates.map(c => [c[1], c[0]]);
+    const color  = line.color || '#1E88E5';
+    const code   = line.code  || '';
+    const name   = line.name  || code;
+    const region = line.clusterName || '';
+
     const polyline = L.polyline(coords, {
-      color, weight, opacity: 0.9,
-      lineJoin: 'round', lineCap: 'round'
+      color,
+      weight:   3,
+      opacity:  0.85,
+      lineJoin: 'round',
+      lineCap:  'round'
     });
 
-    const tags = el.tags || {};
-    const name = tags.name || tags['name:es'] || tags.ref || 'Línea ferroviaria';
-    const speed = tags.maxspeed ? ` · ${tags.maxspeed} km/h` : '';
-    const usage = tags.usage ? ` · ${tags.usage}` : '';
-    polyline.bindTooltip(`<b>${name}</b><small>${usage}${speed}</small>`, {
-      sticky: true, className: 'rail-tooltip'
-    });
+    polyline.bindTooltip(
+      `<b>${code}</b> <small>${name}${region ? ' · ' + region : ''}</small>`,
+      { sticky: true, className: 'rail-tooltip' }
+    );
 
     layerGroup.addLayer(polyline);
   });
@@ -1093,9 +1043,9 @@ function loadRailwayGeoJSON() {
         style: f => {
           const t = f.properties.tipo;
           return {
-            color: t === 'AVE' ? '#e53935' : t === 'Larga Distancia' ? '#FF8C00' : t === 'Media Distancia' ? '#43A047' : '#1565C0',
-            weight: t === 'AVE' ? 4 : t === 'Larga Distancia' ? 3 : 2.5,
-            opacity: 0.9
+            color:   t === 'AVE' ? '#e53935' : t === 'Larga Distancia' ? '#FF8C00' : t === 'Media Distancia' ? '#43A047' : '#1565C0',
+            weight:  t === 'AVE' ? 4 : 2.5,
+            opacity: 0.85
           };
         },
         onEachFeature: (f, layer) => {
