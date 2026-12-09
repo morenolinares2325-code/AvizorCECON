@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v3.5
+   AVIZORCECON — MAP MODULE v3.7
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -9,9 +9,13 @@ let mapInitialized = false;
 let trainLayer = null;
 let lineLayer = null;
 let stationLayer = null;
+let routeLayer = null;
 let refreshTimer = null;
 let interpTimer = null;
 let activeAlerts = {};
+const drawnCorridors = new Set();  // corredores LD ya dibujados (cache de sesion)
+let routeQueue = [];
+let routeQueueRunning = false;
 
 const SPAIN = { minLat:35.5, maxLat:43.9, minLng:-9.5, maxLng:4.4 };
 const CANARIAS = { minLat:27.4, maxLat:29.6, minLng:-18.3, maxLng:-13.2 };
@@ -44,6 +48,7 @@ function initMap() {
      contexto de calles/ciudades; las lineas reales de Cercanias y los
      trenes se ven limpios encima. */
 
+  routeLayer = L.layerGroup().addTo(map);
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   trainLayer = L.layerGroup().addTo(map);
@@ -135,6 +140,16 @@ function updateTrains(trains) {
     if (!id) return;
     seen.add(id);
     const newPos = [t.latitude, t.longitude];
+
+    // Encolar trazado real de Larga Distancia la primera vez que vemos este corredor
+    if (typeof id === 'string' && id.startsWith('ld-')) {
+      const corridor = t.corridor || `${t.originCode||'?'}-${t.destinationCode||'?'}`;
+      if (!drawnCorridors.has(corridor)) {
+        drawnCorridors.add(corridor);
+        routeQueue.push(id);
+        runRouteQueue();
+      }
+    }
 
     let st = trainStates.get(id);
     if (!st) {
@@ -269,9 +284,46 @@ function wireLayerToggles(){
   });
 }
 function toggleLayer2(name, visible){
-  const m = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
-  const l = m[name];
-  if (!l) return;
-  if (visible && !map.hasLayer(l)) l.addTo(map);
-  if (!visible && map.hasLayer(l)) map.removeLayer(l);
+  const groups = {
+    lines: [lineLayer, routeLayer],
+    trains: [trainLayer],
+    stations: [stationLayer]
+  };
+  (groups[name] || []).forEach(l => {
+    if (!l) return;
+    if (visible && !map.hasLayer(l)) l.addTo(map);
+    if (!visible && map.hasLayer(l)) map.removeLayer(l);
+  });
+}
+
+/* ========== TRAZADO REAL DE LARGA DISTANCIA ========== */
+/* Cola secuencial con pequeña pausa entre peticiones, para no saturar la API */
+async function runRouteQueue(){
+  if (routeQueueRunning) return;
+  routeQueueRunning = true;
+  while (routeQueue.length) {
+    const id = routeQueue.shift();
+    try {
+      const r = await fetch(`${RDT_BASE}/trains/${id}/route`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(10000) });
+      if (r.ok) {
+        const data = await r.json();
+        drawRoute(data);
+      } else if (r.status !== 404) {
+        console.warn('[Ruta LD]', id, 'HTTP', r.status);
+      }
+    } catch(e) {
+      console.warn('[Ruta LD] Error en', id, e.message);
+    }
+    await new Promise(res => setTimeout(res, 200)); // pausa entre peticiones
+  }
+  routeQueueRunning = false;
+}
+
+function drawRoute(route){
+  const pts = (route.geometry || []).filter(p =>
+    typeof p.latitude === 'number' && typeof p.longitude === 'number'
+  ).map(p => [p.latitude, p.longitude]);
+  if (pts.length < 2) return;
+  L.polyline(pts, { color:'#dc3545', weight:2, opacity:0.55, dashArray:null })
+    .addTo(routeLayer);
 }
