@@ -1,6 +1,6 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v3.4
-   RadarDeTrenes API real (/fleet, /lines) + OpenRailwayMap
+   AVIZORCECON — MAP MODULE v3.5
+   Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
 
@@ -8,7 +8,9 @@ let map = null;
 let mapInitialized = false;
 let trainLayer = null;
 let lineLayer = null;
+let stationLayer = null;
 let refreshTimer = null;
+let interpTimer = null;
 let activeAlerts = {};
 
 const SPAIN = { minLat:35.5, maxLat:43.9, minLng:-9.5, maxLng:4.4 };
@@ -20,6 +22,10 @@ function inSpain(la,lo){
 
 const RDT_BASE = 'https://radardetrenes.com/api/v1';
 const RDT_HEADERS = { 'Accept': 'application/json' };
+
+/* Estado de interpolacion: id -> {marker, from:[lat,lng], to:[lat,lng], t0, dur} */
+const trainStates = new Map();
+const FLEET_INTERVAL = 20000;
 
 /* ========== INIT ========== */
 function initMap() {
@@ -33,23 +39,28 @@ function initMap() {
     accessToken:'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ'
   }).addTo(map);
 
-  /* Backbone AVE/LD — OpenRailwayMap (geometría real OSM) */
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
-    subdomains:'abc', maxZoom:19, opacity:0.6, attribution:'© OpenRailwayMap'
+  /* Backbone AVE/LD — capa "maxspeed" de OpenRailwayMap: solo vias principales,
+     sin metro/tranvia mezclado, mucho mas limpia que "standard" */
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
+    subdomains:'abc', maxZoom:19, opacity:0.45, attribution:'© OpenRailwayMap'
   }).addTo(map);
 
   lineLayer = L.layerGroup().addTo(map);
+  stationLayer = L.layerGroup().addTo(map);
   trainLayer = L.layerGroup().addTo(map);
 
-  loadLines();           // una vez, no cambian
+  loadLines();
+  loadStations();
   loadFleet();
-  refreshTimer = setInterval(loadFleet, 20000); // la API se actualiza cada ~20s
+  refreshTimer = setInterval(loadFleet, FLEET_INTERVAL);
+  interpTimer = setInterval(tickInterpolation, 100); // 10 fps de interpolacion
 
+  wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v3.4] Mapa iniciado');
+  console.log('[AvizorCECON v3.5] Mapa iniciado');
 }
 
-/* ========== LÍNEAS DE CERCANÍAS (geometría real GeoJSON) ========== */
+/* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
 async function loadLines() {
   try {
     const r = await fetch(`${RDT_BASE}/lines`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(15000) });
@@ -64,37 +75,112 @@ async function loadLines() {
       const color = line.color ? ('#' + line.color.replace('#','')) : '#17a2b8';
       try {
         L.geoJSON(line.geometry, {
-          style: { color, weight: 3, opacity: 0.85 }
+          style: { color, weight: 4, opacity: 1 }
         }).bindTooltip(`${line.code || ''} ${line.name || ''}`.trim(), { sticky:true })
           .addTo(lineLayer);
       } catch(e) { console.warn('[Líneas] geometría inválida en', line.code, e.message); }
     });
-    console.log('[Líneas] OK —', lines.length, 'líneas de Cercanías cargadas con geometría real');
+    console.log('[Líneas] OK —', lines.length, 'líneas de Cercanías');
   } catch(e) {
-    console.warn('[Líneas] RadarDeTrenes falló:', e.message, '— solo queda backbone OpenRailwayMap');
+    console.warn('[Líneas] RadarDeTrenes falló:', e.message);
   }
 }
 
-/* ========== FLOTA EN TIEMPO REAL ========== */
+/* ========== ESTACIONES ========== */
+async function loadStations() {
+  try {
+    const r = await fetch(`${RDT_BASE}/stations?type=all`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const json = await r.json();
+    const stations = (json.stations || []).filter(s =>
+      typeof s.latitude === 'number' && typeof s.longitude === 'number' && inSpain(s.latitude, s.longitude)
+    );
+    stationLayer.clearLayers();
+    stations.forEach(s => {
+      L.circleMarker([s.latitude, s.longitude], {
+        radius: 3, color:'#cfd8dc', weight:1, fillColor:'#1a1f29', fillOpacity:0.9
+      }).bindTooltip(s.name || s.code, { direction:'top', offset:[0,-4] })
+        .addTo(stationLayer);
+    });
+    console.log('[Estaciones] OK —', stations.length, 'estaciones cargadas');
+  } catch(e) {
+    console.warn('[Estaciones] Error:', e.message);
+  }
+}
+
+/* ========== FLOTA EN TIEMPO REAL CON INTERPOLACIÓN ========== */
 async function loadFleet() {
   try {
     const r = await fetch(`${RDT_BASE}/fleet?type=all`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(12000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const json = await r.json();
     const trains = (json.trains || []).filter(t =>
-      typeof t.latitude === 'number' && typeof t.longitude === 'number' &&
-      inSpain(t.latitude, t.longitude)
+      typeof t.latitude === 'number' && typeof t.longitude === 'number' && inSpain(t.latitude, t.longitude)
     );
-    renderTrains(trains);
+    updateTrains(trains);
     showStatus(`${trains.length} trenes activos`, trains.length ? 'ok' : 'warn');
-    console.log('[Flota] OK —', trains.length, 'trenes en España (de', json.count, 'totales)');
+    console.log('[Flota] OK —', trains.length, 'trenes en España');
   } catch(e) {
     console.warn('[Flota] Error:', e.message);
     showStatus('Sin conexión a flota en vivo', 'err');
   }
 }
 
-/* ========== RENDER TRENES ========== */
+/* Actualiza destinos de interpolación en vez de redibujar de golpe */
+function updateTrains(trains) {
+  const seen = new Set();
+  const now = performance.now();
+
+  trains.forEach(t => {
+    const id = t.id || t.trainCode;
+    if (!id) return;
+    seen.add(id);
+    const newPos = [t.latitude, t.longitude];
+
+    let st = trainStates.get(id);
+    if (!st) {
+      // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
+      const marker = L.marker(newPos, { icon: mkIcon(t) });
+      marker.bindPopup(buildPopup(t), { maxWidth:270 });
+      marker.addTo(trainLayer);
+      trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t });
+    } else {
+      const curPos = st.marker.getLatLng();
+      st.from = [curPos.lat, curPos.lng];
+      st.to = newPos;
+      st.t0 = now;
+      st.dur = FLEET_INTERVAL;
+      st.data = t;
+      st.marker.setIcon(mkIcon(t));
+      st.marker.setPopupContent(buildPopup(t));
+    }
+  });
+
+  // Elimina trenes que ya no están en la flota
+  for (const [id, st] of trainStates) {
+    if (!seen.has(id)) {
+      trainLayer.removeLayer(st.marker);
+      trainStates.delete(id);
+    }
+  }
+}
+
+/* Se ejecuta cada 100ms: mueve cada marcador un poquito hacia su destino */
+function tickInterpolation() {
+  const now = performance.now();
+  trainStates.forEach(st => {
+    const elapsed = now - st.t0;
+    let frac = elapsed / st.dur;
+    if (frac > 1) frac = 1;
+    // easing suave (ease-out) para que no se note el "parón" al llegar
+    const eased = 1 - Math.pow(1 - frac, 2);
+    const lat = st.from[0] + (st.to[0] - st.from[0]) * eased;
+    const lng = st.from[1] + (st.to[1] - st.from[1]) * eased;
+    st.marker.setLatLng([lat, lng]);
+  });
+}
+
+/* ========== RENDER HELPERS ========== */
 function col(t){
   if (t.productColor) return '#' + t.productColor.replace('#','');
   const p = (t.productCategory||t.productName||t.type||'').toUpperCase();
@@ -106,40 +192,29 @@ function col(t){
   if (/COMMUTER|CER|ROD/.test(p)) return '#17a2b8';
   return '#6c757d';
 }
-
-function label(t){
-  return (t.productCode || t.trainCode || t.line || 'TR').toString().substring(0,4).toUpperCase();
-}
+function label(t){ return (t.productCode || t.trainCode || t.line || 'TR').toString().substring(0,4).toUpperCase(); }
 
 function mkIcon(t){
   const c = col(t), lbl = label(t);
   return L.divIcon({
     className:'',
-    html:`<div style="background:${c};color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;border:1px solid rgba(255,255,255,0.25);box-shadow:0 1px 4px rgba(0,0,0,0.6);white-space:nowrap;">${lbl}</div>`,
+    html:`<div style="background:${c};color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;border:1px solid rgba(255,255,255,0.25);box-shadow:0 1px 4px rgba(0,0,0,0.6);white-space:nowrap;transition:none;">${lbl}</div>`,
     iconAnchor:[18,10]
   });
 }
 
-function renderTrains(trains){
-  if (!trainLayer) return;
-  trainLayer.clearLayers();
-  trains.forEach(t => {
-    const c = col(t);
-    const delayTxt = t.delayMinutes != null
-      ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora')
-      : '—';
-    L.marker([t.latitude, t.longitude], { icon: mkIcon(t) })
-      .bindPopup(`<div style="font-family:sans-serif;font-size:13px;min-width:200px;">
-        <div style="background:${c};color:#fff;padding:5px 9px;border-radius:4px 4px 0 0;font-weight:700;margin:-10px -10px 8px;">
-          🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}
-        </div>
-        <b>Origen:</b> ${esc(t.originName||t.originCode||'—')}<br>
-        <b>Destino:</b> ${esc(t.destinationName||t.destinationCode||'—')}<br>
-        <b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}<br>
-        <b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span>
-      </div>`, { maxWidth:270 })
-      .addTo(trainLayer);
-  });
+function buildPopup(t){
+  const c = col(t);
+  const delayTxt = t.delayMinutes != null ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora') : '—';
+  return `<div style="font-family:sans-serif;font-size:13px;min-width:200px;">
+    <div style="background:${c};color:#fff;padding:5px 9px;border-radius:4px 4px 0 0;font-weight:700;margin:-10px -10px 8px;">
+      🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}
+    </div>
+    <b>Origen:</b> ${esc(t.originName||t.originCode||'—')}<br>
+    <b>Destino:</b> ${esc(t.destinationName||t.destinationCode||'—')}<br>
+    <b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}<br>
+    <b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span>
+  </div>`;
 }
 
 /* ========== STATUS ========== */
@@ -178,8 +253,26 @@ function openPanel(type){
 }
 function closePanel(){ const p=document.getElementById('sidePanel'); if(p) p.classList.remove('open'); }
 function toggleLayer(n){
-  if (n==='lines' && lineLayer) { map.hasLayer(lineLayer) ? map.removeLayer(lineLayer) : lineLayer.addTo(map); }
-  if (n==='trains' && trainLayer) { map.hasLayer(trainLayer) ? map.removeLayer(trainLayer) : trainLayer.addTo(map); }
+  const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
+  const l = map2layer[n];
+  if (l) { map.hasLayer(l) ? map.removeLayer(l) : l.addTo(map); }
   console.log('[Layer]', n);
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* Conectar checkboxes del sidebar a las capas */
+function wireLayerToggles(){
+  const map2 = { layerLines:'lines', layerStations:'stations', layerTrains:'trains' };
+  Object.keys(map2).forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('change', () => toggleLayer2(map2[id], el.checked));
+  });
+}
+function toggleLayer2(name, visible){
+  const m = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
+  const l = m[name];
+  if (!l) return;
+  if (visible && !map.hasLayer(l)) l.addTo(map);
+  if (!visible && map.hasLayer(l)) map.removeLayer(l);
+}
