@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.1
+   AVIZORCECON — MAP MODULE v4.2
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -52,8 +52,8 @@ function initMap() {
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   trainLayer = L.markerClusterGroup({
-    maxClusterRadius: 45,
-    disableClusteringAtZoom: 12,
+    maxClusterRadius: 65,
+    disableClusteringAtZoom: 15,
     spiderfyOnMaxZoom: false,
     showCoverageOnHover: false,
     iconCreateFunction: cl => L.divIcon({
@@ -70,7 +70,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.1] Mapa iniciado');
+  console.log('[AvizorCECON v4.2] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -224,8 +224,8 @@ function mkIcon(t){
   const c = col(t), lbl = label(t);
   return L.divIcon({
     className:'',
-    html:`<div style="background:${c};color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:3px;border:1px solid rgba(255,255,255,0.25);box-shadow:0 1px 4px rgba(0,0,0,0.6);white-space:nowrap;transition:none;">${lbl}</div>`,
-    iconAnchor:[18,10]
+    html:`<div style="background:${c};color:#fff;font-size:8px;font-weight:700;padding:1px 4px;border-radius:3px;border:1px solid rgba(255,255,255,0.25);box-shadow:0 1px 3px rgba(0,0,0,0.6);white-space:nowrap;transition:none;line-height:1.3;">${lbl}</div>`,
+    iconAnchor:[16,8]
   });
 }
 
