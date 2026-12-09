@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v3.7
+   AVIZORCECON — MAP MODULE v3.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -146,7 +146,8 @@ function updateTrains(trains) {
       const corridor = t.corridor || `${t.originCode||'?'}-${t.destinationCode||'?'}`;
       if (!drawnCorridors.has(corridor)) {
         drawnCorridors.add(corridor);
-        routeQueue.push(id);
+        const isAVE = /AVE/i.test(t.productCategory||t.productName||'');
+        routeQueue.push({ id, isAVE });
         runRouteQueue();
       }
     }
@@ -302,28 +303,36 @@ async function runRouteQueue(){
   if (routeQueueRunning) return;
   routeQueueRunning = true;
   while (routeQueue.length) {
-    const id = routeQueue.shift();
+    const job = routeQueue.shift();
     try {
-      const r = await fetch(`${RDT_BASE}/trains/${id}/route`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(10000) });
+      const r = await fetch(`${RDT_BASE}/trains/${job.id}/route`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(10000) });
       if (r.ok) {
         const data = await r.json();
-        drawRoute(data);
+        drawRoute(data, job.isAVE);
       } else if (r.status !== 404) {
-        console.warn('[Ruta LD]', id, 'HTTP', r.status);
+        console.warn('[Ruta LD]', job.id, 'HTTP', r.status);
       }
     } catch(e) {
-      console.warn('[Ruta LD] Error en', id, e.message);
+      console.warn('[Ruta LD] Error en', job.id, e.message);
     }
     await new Promise(res => setTimeout(res, 200)); // pausa entre peticiones
   }
   routeQueueRunning = false;
 }
 
-function drawRoute(route){
+/* Solo se dibuja el trazado cuando sigue la via real (osm o mixed).
+   Cuando geometrySource es "renfe" son puntos sueltos unidos en linea
+   recta sin ruteo — eso es justo lo que produce lineas que no siguen
+   el mapa, asi que se descarta en vez de dibujarse mal. */
+function drawRoute(route, isAVE){
+  if (route.geometrySource === 'renfe') {
+    console.log('[Ruta LD] Descartada (sin ruteo real):', route.trainId);
+    return;
+  }
   const pts = (route.geometry || []).filter(p =>
     typeof p.latitude === 'number' && typeof p.longitude === 'number'
   ).map(p => [p.latitude, p.longitude]);
   if (pts.length < 2) return;
-  L.polyline(pts, { color:'#dc3545', weight:2, opacity:0.55, dashArray:null })
-    .addTo(routeLayer);
+  const color = isAVE ? '#dc3545' : '#f0a500'; // rojo = AVE alta velocidad, ambar = convencional (MD/Alvia/Avant/Regional)
+  L.polyline(pts, { color, weight:2, opacity:0.6 }).addTo(routeLayer);
 }
