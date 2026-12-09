@@ -5,34 +5,19 @@
 
 let currentProfile = null;
 
-/* ---------- Init ---------- */
+/* ---------- Init ----------
+   Acceso libre: sin login ni aprobación. Se deja preparado el panel
+   admin (oculto) y los datos de profiles/incidents/operations en
+   Supabase intactos por si se reactiva el acceso con cuentas más
+   adelante; de momento la web es de acceso directo. */
 (async () => {
-  const session = await requireAuth();
-  if (!session) return;
+  currentProfile = { name: 'Operador CECON', role: 'operator' };
 
-  // Cargar perfil
-  currentProfile = await getProfile(session.user.id);
-  if (!currentProfile) {
-    clearSession();
-    window.location.href = 'index.html';
-    return;
-  }
-
-  // Mostrar nombre
   const nameEl = document.getElementById('currentUser');
-  if (nameEl) nameEl.textContent = currentProfile.name || session.user.email;
+  if (nameEl) nameEl.textContent = currentProfile.name;
 
-  // Mostrar botón admin si es admin
-  if (currentProfile.role === 'admin') {
-    const adminBtn = document.getElementById('adminBtn');
-    if (adminBtn) adminBtn.style.display = '';
-  }
-
-  // Logout
-  document.getElementById('logoutBtn')?.addEventListener('click', logout);
-
-  // Admin button
-  document.getElementById('adminBtn')?.addEventListener('click', openAdmin);
+  // Sin sesión que cerrar: el botón de logout simplemente recarga
+  document.getElementById('logoutBtn')?.addEventListener('click', () => location.reload());
 
   // Nav buttons
   document.querySelectorAll('.nav-btn').forEach(btn => {
