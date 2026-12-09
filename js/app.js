@@ -39,6 +39,11 @@ let currentProfile = null;
     btn.addEventListener('click', () => switchModule(btn.dataset.module));
   });
 
+  // Botones "Volver al mapa" dentro de cada módulo
+  document.querySelectorAll('.back-to-map-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchModule(btn.dataset.module || 'map'));
+  });
+
   // Módulo inicial: mapa
   switchModule('map');
 })();

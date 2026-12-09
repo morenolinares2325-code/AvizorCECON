@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v3.8
+   AVIZORCECON — MAP MODULE v3.9
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -51,7 +51,16 @@ function initMap() {
   routeLayer = L.layerGroup().addTo(map);
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
-  trainLayer = L.layerGroup().addTo(map);
+  trainLayer = L.markerClusterGroup({
+    maxClusterRadius: 45,
+    disableClusteringAtZoom: 12,
+    spiderfyOnMaxZoom: false,
+    showCoverageOnHover: false,
+    iconCreateFunction: cl => L.divIcon({
+      html: `<div style="background:#0d6efd;color:#fff;font-size:12px;font-weight:700;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,0.4);box-shadow:0 1px 4px rgba(0,0,0,0.6);">${cl.getChildCount()}</div>`,
+      className: '', iconSize: [30, 30]
+    })
+  }).addTo(map);
 
   loadLines();
   loadStations();
@@ -61,7 +70,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v3.5] Mapa iniciado');
+  console.log('[AvizorCECON v3.9] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -123,10 +132,12 @@ async function loadFleet() {
     );
     updateTrains(trains);
     showStatus(`${trains.length} trenes activos`, trains.length ? 'ok' : 'warn');
+    if (window.updateLiveStatus) updateLiveStatus(trains.length);
     console.log('[Flota] OK —', trains.length, 'trenes en España');
   } catch(e) {
     console.warn('[Flota] Error:', e.message);
     showStatus('Sin conexión a flota en vivo', 'err');
+    if (window.updateLiveStatus) updateLiveStatus(0);
   }
 }
 

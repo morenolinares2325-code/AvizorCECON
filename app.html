@@ -11,6 +11,9 @@
   <!-- Leaflet -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 </head>
 <body class="app-page">
 
@@ -28,7 +31,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v3.8</span>
+          <span class="logo-version">v3.9</span>
         </div>
       </div>
     </div>
@@ -150,12 +153,14 @@
 
           <!-- Train status legend -->
           <div class="sidebar-section">
-            <h3>Estado trenes</h3>
+            <h3>Tipo de tren</h3>
             <div class="legend">
-              <span class="legend-dot green"></span><span>Puntual</span>
-              <span class="legend-dot orange"></span><span>Retraso leve</span>
-              <span class="legend-dot red"></span><span>Retraso / Incidencia</span>
-              <span class="legend-dot gray"></span><span>Sin datos</span>
+              <span class="legend-dot" style="background:#dc3545"></span><span>AVE</span>
+              <span class="legend-dot" style="background:#ff6b35"></span><span>Alvia</span>
+              <span class="legend-dot" style="background:#e83e8c"></span><span>Avant</span>
+              <span class="legend-dot" style="background:#ffc107"></span><span>Media Distancia</span>
+              <span class="legend-dot" style="background:#28a745"></span><span>Regional</span>
+              <span class="legend-dot" style="background:#17a2b8"></span><span>Cercanías</span>
             </div>
           </div>
 
@@ -200,7 +205,10 @@
       <div class="module-layout">
         <div class="module-header">
           <h2>Informes de incidencias</h2>
-          <button class="btn-primary" id="newIncidentBtn">+ Nuevo informe</button>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
+            <button class="btn-primary" id="newIncidentBtn">+ Nuevo informe</button>
+          </div>
         </div>
 
         <div class="incidents-layout">
@@ -277,7 +285,10 @@
       <div class="module-layout">
         <div class="module-header">
           <h2>Operativa del día</h2>
-          <button class="btn-primary" id="addOpBtn">+ Añadir operativa</button>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
+            <button class="btn-primary" id="addOpBtn">+ Añadir operativa</button>
+          </div>
         </div>
 
         <div class="ops-layout">
@@ -342,6 +353,7 @@
                 <strong>Asistente IA — CECON</strong>
               </div>
               <span class="chat-subtitle">Especializado en normativa ferroviaria, seguridad privada y alarmas Integra</span>
+              <button class="btn-secondary back-to-map-btn" data-module="map" style="margin-left:auto;">&larr; Volver al mapa</button>
             </div>
 
             <div id="chatMessages" class="chat-messages">
@@ -519,7 +531,7 @@
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
-  <script src="modules/map.js?v=20261209E"></script>
+  <script src="modules/map.js?v=20261209F"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
