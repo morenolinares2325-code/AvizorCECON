@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.2
+   AVIZORCECON — MAP MODULE v4.3
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -8,6 +8,8 @@ let map = null;
 let mapInitialized = false;
 let trainLayer = null;
 let lineLayer = null;
+let aveLayer = null;
+let mdLayer = null;
 let stationLayer = null;
 let routeLayer = null;
 let refreshTimer = null;
@@ -50,6 +52,8 @@ function initMap() {
 
   routeLayer = L.layerGroup().addTo(map);
   lineLayer = L.layerGroup().addTo(map);
+  aveLayer = L.layerGroup().addTo(map);
+  mdLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   trainLayer = L.markerClusterGroup({
     maxClusterRadius: 65,
@@ -63,6 +67,7 @@ function initMap() {
   }).addTo(map);
 
   loadLines();
+  loadStaticNetwork();
   loadStations();
   loadFleet();
   refreshTimer = setInterval(loadFleet, FLEET_INTERVAL);
@@ -70,7 +75,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.2] Mapa iniciado');
+  console.log('[AvizorCECON v4.3] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -96,6 +101,29 @@ async function loadLines() {
     console.log('[Líneas] OK —', lines.length, 'líneas de Cercanías');
   } catch(e) {
     console.warn('[Líneas] RadarDeTrenes falló:', e.message);
+  }
+}
+
+/* ========== RED FIJA DE ALTA VELOCIDAD Y MEDIA/LARGA DISTANCIA (OpenStreetMap) ==========
+   A diferencia de las lineas de Cercanias (que vienen completas de RadarDeTrenes),
+   RadarDeTrenes solo da el trazado de un tren de Larga Distancia cuando ese tren
+   esta circulando. Para tener la red completa y seleccionable (como el mapa de
+   Adif), se carga una vez un GeoJSON estatico exportado de OpenStreetMap. */
+async function loadStaticNetwork() {
+  await loadNetworkFile('assets/data/ave-network.geojson', aveLayer, '#dc3545', 'Alta Velocidad');
+  await loadNetworkFile('assets/data/md-network.geojson', mdLayer, '#f0a500', 'Media/Larga Distancia');
+}
+
+async function loadNetworkFile(url, layer, color, label) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const geo = await r.json();
+    layer.clearLayers();
+    L.geoJSON(geo, { style: { color, weight: 3, opacity: 0.85 } }).addTo(layer);
+    console.log(`[Red ${label}] OK —`, (geo.features||[]).length, 'tramos');
+  } catch(e) {
+    console.warn(`[Red ${label}] no disponible:`, e.message);
   }
 }
 
@@ -152,16 +180,8 @@ function updateTrains(trains) {
     seen.add(id);
     const newPos = [t.latitude, t.longitude];
 
-    // Encolar trazado real de Larga Distancia la primera vez que vemos este corredor
-    if (typeof id === 'string' && id.startsWith('ld-')) {
-      const corridor = t.corridor || `${t.originCode||'?'}-${t.destinationCode||'?'}`;
-      if (!drawnCorridors.has(corridor)) {
-        drawnCorridors.add(corridor);
-        const isAVE = /AVE/i.test(t.productCategory||t.productName||'');
-        routeQueue.push({ id, isAVE });
-        runRouteQueue();
-      }
-    }
+    // (El trazado de Larga Distancia ya no se dibuja tren a tren: se usa la
+    // red fija de Alta Velocidad / Media Distancia cargada en loadStaticNetwork)
 
     let st = trainStates.get(id);
     if (!st) {
@@ -288,7 +308,7 @@ function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 
 /* Conectar checkboxes del sidebar a las capas */
 function wireLayerToggles(){
-  const map2 = { layerLines:'lines', layerStations:'stations', layerTrains:'trains' };
+  const map2 = { layerAve:'ave', layerMd:'md', layerCercanias:'cercanias', layerStations:'stations', layerTrains:'trains' };
   Object.keys(map2).forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -297,7 +317,9 @@ function wireLayerToggles(){
 }
 function toggleLayer2(name, visible){
   const groups = {
-    lines: [lineLayer, routeLayer],
+    ave: [aveLayer],
+    md: [mdLayer],
+    cercanias: [lineLayer],
     trains: [trainLayer],
     stations: [stationLayer]
   };
