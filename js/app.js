@@ -108,9 +108,9 @@ async function loadAdminUsers() {
         <td><span class="badge badge-${u.role === 'admin' ? 'blue' : 'muted'}">${u.role}</span></td>
         <td><span class="badge badge-${statusBadge(u.status)}">${statusLabel(u.status)}</span></td>
         <td>
-          ${u.status === 'pending' ? `<button class="btn-secondary" style="padding:3px 10px;font-size:12px" onclick="approveUser('${u.user_id}')">Aprobar</button>` : ''}
-          ${u.status === 'approved' ? `<button class="btn-icon" onclick="toggleRole('${u.user_id}','${u.role}')" title="Cambiar rol">🔄</button>` : ''}
-          <button class="btn-icon" onclick="deleteUser('${u.user_id}')" title="Eliminar">🗑</button>
+          ${u.status === 'pending' ? `<button class="btn-secondary" style="padding:3px 10px;font-size:12px" onclick="approveUser('${u.id}')">Aprobar</button>` : ''}
+          ${u.status === 'approved' ? `<button class="btn-icon" onclick="toggleRole('${u.id}','${u.role}')" title="Cambiar rol">🔄</button>` : ''}
+          <button class="btn-icon" onclick="deleteUser('${u.id}')" title="Eliminar">🗑</button>
         </td>
       </tr>
     `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted)">No hay usuarios</td></tr>';
@@ -120,7 +120,7 @@ async function loadAdminUsers() {
 }
 
 async function approveUser(userId) {
-  await supaFetch(`profiles?user_id=eq.${userId}`, {
+  await supaFetch(`profiles?id=eq.${userId}`, {
     method: 'PATCH',
     body: JSON.stringify({ status: 'approved' })
   });
@@ -130,7 +130,7 @@ async function approveUser(userId) {
 async function toggleRole(userId, currentRole) {
   const newRole = currentRole === 'admin' ? 'operator' : 'admin';
   if (!confirm(`¿Cambiar a ${newRole}?`)) return;
-  await supaFetch(`profiles?user_id=eq.${userId}`, {
+  await supaFetch(`profiles?id=eq.${userId}`, {
     method: 'PATCH',
     body: JSON.stringify({ role: newRole })
   });
@@ -139,7 +139,7 @@ async function toggleRole(userId, currentRole) {
 
 async function deleteUser(userId) {
   if (!confirm('¿Eliminar este usuario permanentemente?')) return;
-  await supaFetch(`profiles?user_id=eq.${userId}`, { method: 'DELETE' });
+  await supaFetch(`profiles?id=eq.${userId}`, { method: 'DELETE' });
   loadAdminUsers();
 }
 
@@ -184,7 +184,7 @@ document.getElementById('uploadCtxBtn')?.addEventListener('click', async () => {
     body: JSON.stringify({
       filename: file.name,
       content: text,
-      uploaded_by: currentProfile?.user_id
+      uploaded_by: currentProfile?.id
     })
   });
   document.getElementById('ctxFileInput').value = '';
