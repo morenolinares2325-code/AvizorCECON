@@ -39,11 +39,10 @@ function initMap() {
     accessToken:'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ'
   }).addTo(map);
 
-  /* Backbone AVE/LD — capa "maxspeed" de OpenRailwayMap: solo vias principales,
-     sin metro/tranvia mezclado, mucho mas limpia que "standard" */
-  L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
-    subdomains:'abc', maxZoom:19, opacity:0.45, attribution:'© OpenRailwayMap'
-  }).addTo(map);
+  /* Sin capa de fondo OpenRailwayMap: generaba ruido visual (numeros de
+     velocidad maxima, metro mezclado). El mapa base de Mapbox ya da
+     contexto de calles/ciudades; las lineas reales de Cercanias y los
+     trenes se ven limpios encima. */
 
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
