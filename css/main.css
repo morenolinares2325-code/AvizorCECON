@@ -2008,8 +2008,10 @@ select option { background: var(--bg-elevated); }
   height: 38px;
   width: auto;
   border-radius: 4px;
-  background: #faf8f2; /* blanco marfil para que el logo se vea mejor */
-  padding: 3px 7px;
+  /* Logo nuevo con fondo oscuro propio: sin marco blanco marfil, que
+     quedaba mal contra un logo oscuro (antes era para uno claro). */
+  background: transparent;
+  padding: 0;
 }
 
 .header-logo-interior {
