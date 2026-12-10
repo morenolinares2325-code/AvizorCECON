@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.4
+   AVIZORCECON — MAP MODULE v4.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -40,6 +40,16 @@ function initMap() {
 
   map = L.map('mainMap', { center:[40.4,-3.7], zoom:6, zoomControl:true, attributionControl:false });
 
+  /* Panes propios con z-index fijo: asi el orden de dibujo NO depende de
+     que carga de datos (red estatica local vs API de Cercanias) termine
+     antes - antes se usaba el mismo pane para todo y ganaba quien
+     respondiera primero, dejando a veces Media Distancia por encima de
+     Cercanias. Ahora el orden queda fijado siempre: AVE < Media/Larga
+     Distancia < Cercanias. */
+  map.createPane('paneAve');       map.getPane('paneAve').style.zIndex = 391;
+  map.createPane('paneMd');        map.getPane('paneMd').style.zIndex = 392;
+  map.createPane('paneCercanias'); map.getPane('paneCercanias').style.zIndex = 393;
+
   L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token={accessToken}', {
     tileSize:512, zoomOffset:-1, maxZoom:18,
     accessToken:'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ'
@@ -78,7 +88,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.4] Mapa iniciado');
+  console.log('[AvizorCECON v4.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -96,6 +106,7 @@ async function loadLines() {
       const color = line.color ? ('#' + line.color.replace('#','')) : '#17a2b8';
       try {
         L.geoJSON(line.geometry, {
+          pane: 'paneCercanias',
           style: { color, weight: 4, opacity: 1 }
         }).bindTooltip(`${line.code || ''} ${line.name || ''}`.trim(), { sticky:true })
           .addTo(lineLayer);
@@ -113,17 +124,17 @@ async function loadLines() {
    esta circulando. Para tener la red completa y seleccionable (como el mapa de
    Adif), se carga una vez un GeoJSON estatico exportado de OpenStreetMap. */
 async function loadStaticNetwork() {
-  await loadNetworkFile('assets/data/ave-network.geojson', aveLayer, '#dc3545', 'Alta Velocidad');
-  await loadNetworkFile('assets/data/md-network.geojson', mdLayer, '#f0a500', 'Media/Larga Distancia');
+  await loadNetworkFile('assets/data/ave-network.geojson', aveLayer, '#dc3545', 'Alta Velocidad', 'paneAve');
+  await loadNetworkFile('assets/data/md-network.geojson', mdLayer, '#f0a500', 'Media/Larga Distancia', 'paneMd');
 }
 
-async function loadNetworkFile(url, layer, color, label) {
+async function loadNetworkFile(url, layer, color, label, paneName) {
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const geo = await r.json();
     layer.clearLayers();
-    L.geoJSON(geo, { style: { color, weight: 3, opacity: 0.85 } }).addTo(layer);
+    L.geoJSON(geo, { pane: paneName, style: { color, weight: 3, opacity: 0.85 } }).addTo(layer);
     console.log(`[Red ${label}] OK —`, (geo.features||[]).length, 'tramos');
   } catch(e) {
     console.warn(`[Red ${label}] no disponible:`, e.message);
