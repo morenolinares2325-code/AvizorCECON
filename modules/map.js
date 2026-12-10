@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.3
+   AVIZORCECON — MAP MODULE v4.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -51,9 +51,12 @@ function initMap() {
      trenes se ven limpios encima. */
 
   routeLayer = L.layerGroup().addTo(map);
-  lineLayer = L.layerGroup().addTo(map);
+  // Orden de dibujo: AVE y Media/Larga Distancia primero (mas "de fondo"),
+  // Cercanias despues para que tenga preferencia visual donde coincida con
+  // tramos de Media Distancia (comparten via fisica cerca de las ciudades).
   aveLayer = L.layerGroup().addTo(map);
   mdLayer = L.layerGroup().addTo(map);
+  lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   trainLayer = L.markerClusterGroup({
     maxClusterRadius: 65,
@@ -75,7 +78,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.3] Mapa iniciado');
+  console.log('[AvizorCECON v4.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
