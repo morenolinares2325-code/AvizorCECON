@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.9
+   AVIZORCECON — MAP MODULE v5.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.9] Mapa iniciado');
+  console.log('[AvizorCECON v5.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -166,11 +166,15 @@ async function loadAlerts() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const json = await r.json();
     const items = json.items || [];
+    // Algunos avisos (sobre todo "obras") llevan activos desde hace meses:
+    // se descartan aqui para que el panel muestre solo lo de hoy.
+    const hoyInicio = new Date(); hoyInicio.setHours(0,0,0,0);
+    const deHoy = items.filter(it => getAlertTime(it) >= hoyInicio.getTime());
     activeAlerts = {};
-    items.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
+    deHoy.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
     updateAlertsFab();
     if (document.getElementById('sidePanel')?.classList.contains('open')) renderAlertsPanel();
-    console.log('[Incidencias] OK —', items.length, 'avisos activos');
+    console.log('[Incidencias] OK —', deHoy.length, 'avisos de hoy (de', items.length, 'totales)');
   } catch(e) {
     console.warn('[Incidencias] Error:', e.message);
   }
@@ -510,23 +514,38 @@ function wireAlertsPanel(){
   });
 }
 
-/* Timeline embebida oficial de X (Twitter widgets.js) para cuentas reales
-   de Renfe/Adif/Cercanias: no hay API de pago de por medio, es el embed
-   publico que ofrece X para cualquier web. */
+/* X (antes Twitter) retiro/rompio el embed gratuito de timelines para
+   terceros (el widget oficial se queda en blanco incluso con cuentas
+   grandes como @NASA: no es un fallo de esta app ni algo que se arregle
+   con una clave de API gratuita - la API real de pago de X cuesta desde
+   varios cientos de euros al mes). Hasta que X lo restablezca, se ofrece
+   un acceso directo de un click al perfil real de cada cuenta. */
+const TWITTER_ACCOUNTS = {
+  InfoRenfe:        { nombre: 'InfoRenfe',        desc: 'Información al usuario de Renfe' },
+  infoadif:         { nombre: 'InfoADIF',         desc: 'Estado de la infraestructura ferroviaria (Adif)' },
+  rodalies:         { nombre: 'Rodalies',         desc: 'Cercanías de Cataluña' },
+  CercaniasMadrid:  { nombre: 'Cercanías Madrid', desc: 'Cercanías de Madrid' }
+};
+
 function loadTwitterEmbed(handle){
   const c = document.getElementById('twitterEmbedContainer');
   if (!c) return;
   c.dataset.loaded = '1';
-  c.innerHTML = '';
-  const a = document.createElement('a');
-  a.className = 'twitter-timeline';
-  a.setAttribute('data-theme', 'dark');
-  a.setAttribute('data-height', '560');
-  a.setAttribute('data-chrome', 'noheader nofooter noborders transparent');
-  a.href = `https://twitter.com/${handle}?ref_src=twsrc%5Etfw`;
-  a.textContent = `Tuits de @${handle}`;
-  c.appendChild(a);
-  if (window.twttr && window.twttr.widgets) window.twttr.widgets.load(c);
+  const info = TWITTER_ACCOUNTS[handle] || { nombre: handle, desc: '' };
+  c.innerHTML = `
+    <div style="padding:12px;">
+      <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:16px;text-align:center;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:4px;">@${esc(handle)}</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:14px;">${esc(info.desc)}</div>
+        <a href="https://x.com/${esc(handle)}" target="_blank" rel="noopener" class="btn-secondary" style="display:inline-block;text-decoration:none;">Abrir perfil en X ↗</a>
+      </div>
+      <div style="margin-top:12px;font-size:10.5px;color:var(--text-muted);line-height:1.5;">
+        ⚠️ X retiró el servicio gratuito de incrustar su cronología en otras webs
+        (deja de funcionar hasta para cuentas grandes). No se puede mostrar aquí
+        dentro sin pagar la API oficial de X. El botón de arriba abre el perfil
+        real en una pestaña nueva.
+      </div>
+    </div>`;
 }
 function toggleLayer(n){
   const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
