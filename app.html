@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AvizorCECON — Centro de Coordinación y Control de Emergencias</title>
-  <link rel="stylesheet" href="css/main.css?v=20261207M">
+  <link rel="stylesheet" href="css/main.css?v=20261207N">
   <link rel="stylesheet" href="css/map.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v4.7</span>
+          <span class="logo-version">v4.8</span>
         </div>
       </div>
     </div>
@@ -197,28 +197,31 @@
         <div class="map-wrapper">
           <div id="mainMap"></div>
 
-          <!-- Panel de alertas de trenes -->
-          <div class="train-alert-box" id="trainAlertBox">
-            <div class="train-alert-header">
-              <span>🚨 Alertas de circulación</span>
-              <button class="btn-icon" id="closeAlertBox" style="font-size:14px;padding:0 4px;" title="Cerrar">✕</button>
-            </div>
-            <div class="train-alert-list" id="trainAlertList"></div>
-          </div>
-
-          <!-- Feed strip at bottom -->
-          <div class="feed-strip">
-            <div class="feed-tabs">
-              <button class="feed-tab active" data-feed="inforenfe">@InfoRenfe</button>
-              <button class="feed-tab" data-feed="infoadif">@InfoADIF</button>
-              <button class="feed-tab" data-feed="hash">#Cercanías</button>
-            </div>
-            <div class="feed-content" id="feedContent">
-              <div class="feed-loading">Cargando tweets...</div>
-            </div>
-          </div>
+          <!-- Boton flotante: abre el panel lateral de incidencias en tiempo real -->
+          <button class="alerts-fab" id="alertsFab" title="Incidencias en tiempo real (Renfe/Adif)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="alerts-fab-badge" id="alertsFabBadge" style="display:none">0</span>
+          </button>
         </div>
       </div>
+
+      <!-- Panel lateral desplegable: incidencias/noticias en tiempo real (Renfe/Adif) -->
+      <aside class="side-panel" id="sidePanel">
+        <div class="side-panel-header">
+          <h3>🚨 Incidencias en tiempo real</h3>
+          <button class="btn-icon" id="closeSidePanel" title="Cerrar">✕</button>
+        </div>
+        <div class="side-panel-count" id="panelCount">Cargando…</div>
+        <div class="side-panel-filters">
+          <button class="panel-filter-btn active" data-kind="all">Todas</button>
+          <button class="panel-filter-btn" data-kind="cancelacion">Cancelaciones</button>
+          <button class="panel-filter-btn" data-kind="incidencia">Incidencias</button>
+          <button class="panel-filter-btn" data-kind="obras">Obras</button>
+        </div>
+        <div class="side-panel-body" id="panelBody">
+          <div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando incidencias…</div>
+        </div>
+      </aside>
     </section>
 
     <!-- MODULE 2: INCIDENTS -->
@@ -551,7 +554,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261209N"></script>
+  <script src="modules/map.js?v=20261209O"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

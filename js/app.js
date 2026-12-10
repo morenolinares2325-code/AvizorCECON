@@ -271,14 +271,6 @@ document.getElementById('legalOverlay')?.addEventListener('click', e => {
   }
 });
 
-/* ==========================================
-   PANEL DE ALERTAS — botón cerrar
-   ========================================== */
-
-document.getElementById('closeAlertBox')?.addEventListener('click', () => {
-  document.getElementById('trainAlertBox').style.display = 'none';
-});
-
 /* Arrancar reloj al cargar */
 document.addEventListener('DOMContentLoaded', startLiveBar);
 // Fallback por si DOMContentLoaded ya pasó

@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.7
+   AVIZORCECON — MAP MODULE v4.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -32,6 +32,9 @@ const RDT_HEADERS = { 'Accept': 'application/json' };
 /* Estado de interpolacion: id -> {marker, from:[lat,lng], to:[lat,lng], t0, dur} */
 const trainStates = new Map();
 const FLEET_INTERVAL = 20000;
+const ALERTS_INTERVAL = 60000; // avisos Renfe/Adif se refrescan cada 60s
+let alertsTimer = null;
+let currentPanelFilter = 'all';
 
 /* ========== INIT ========== */
 function initMap() {
@@ -83,12 +86,15 @@ function initMap() {
   loadStaticNetwork();
   loadStations();
   loadFleet();
+  loadAlerts();
   refreshTimer = setInterval(loadFleet, FLEET_INTERVAL);
+  alertsTimer = setInterval(loadAlerts, ALERTS_INTERVAL);
   interpTimer = setInterval(tickInterpolation, 100); // 10 fps de interpolacion
 
   wireLayerToggles();
+  wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.7] Mapa iniciado');
+  console.log('[AvizorCECON v4.8] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -147,6 +153,35 @@ async function loadNetworkFile(url, layer, color, label, paneName) {
   } catch(e) {
     console.warn(`[Red ${label}] no disponible:`, e.message);
   }
+}
+
+/* ========== INCIDENCIAS Y NOTICIAS EN TIEMPO REAL (Renfe/Adif) ==========
+   Antes esta zona mostraba un feed de tweets que nunca llegaba a cargar
+   (no habia ningun codigo detras). Ahora se usan los avisos oficiales de
+   Renfe/Adif (cancelaciones, incidencias, obras) de RadarDeTrenes, que
+   se muestran en el panel lateral desplegable (ver wireAlertsPanel). */
+async function loadAlerts() {
+  try {
+    const r = await fetch(`${RDT_BASE}/alerts?scope=network`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const json = await r.json();
+    const items = json.items || [];
+    activeAlerts = {};
+    items.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
+    updateAlertsFab();
+    if (document.getElementById('sidePanel')?.classList.contains('open')) renderAlertsPanel();
+    console.log('[Incidencias] OK —', items.length, 'avisos activos');
+  } catch(e) {
+    console.warn('[Incidencias] Error:', e.message);
+  }
+}
+
+function updateAlertsFab() {
+  const badge = document.getElementById('alertsFabBadge');
+  if (!badge) return;
+  const n = Object.keys(activeAlerts).length;
+  if (n > 0) { badge.textContent = n > 99 ? '99+' : n; badge.style.display = 'flex'; }
+  else { badge.style.display = 'none'; }
 }
 
 /* ========== ESTACIONES ========== */
@@ -304,22 +339,83 @@ function showStatus(msg, level){
   el.textContent = msg;
 }
 
-/* ========== PANEL LATERAL ========== */
+/* ========== PANEL LATERAL DE INCIDENCIAS EN TIEMPO REAL ==========
+   Sustituye al antiguo "panel en desarrollo" (sin HTML real detras) y al
+   feed de tweets que nunca cargaba. Datos reales: avisos oficiales de
+   Renfe/Adif (cancelaciones, incidencias, obras) via RadarDeTrenes. */
+const ALERT_KIND_META = {
+  cancelacion: { label: 'Cancelación', color: '#f85149', icon: '🚫' },
+  incidencia:  { label: 'Incidencia',  color: '#d29922', icon: '⚠️' },
+  obras:       { label: 'Obras',       color: '#58a6ff', icon: '🚧' },
+  otros:       { label: 'Aviso',       color: '#8b949e', icon: 'ℹ️' }
+};
+
 function openPanel(type){
   const panel=document.getElementById('sidePanel');
-  const title=document.getElementById('panelTitle');
-  const body=document.getElementById('panelBody');
   if (!panel) return;
-  const titles={informes:'📋 Informes',operativa:'📅 Operativa',asistente:'🤖 Asistente IA',feed:'📡 Feed',alertas:'🚨 Alertas'};
-  if (title) title.textContent = titles[type]||type;
-  if (body) body.innerHTML = type==='alertas'
-    ? (Object.values(activeAlerts).length
-        ? Object.values(activeAlerts).map(a=>`<div style="background:rgba(220,53,69,0.1);border:1px solid rgba(220,53,69,0.3);border-radius:5px;padding:10px;margin-bottom:6px;"><b style="color:#ff6b6b">${esc(a.text)}</b><div style="color:rgba(255,255,255,0.4);font-size:11px">${new Date(a.ts).toLocaleTimeString('es-ES')}</div></div>`).join('')
-        : '<div style="text-align:center;padding:40px;color:rgba(255,255,255,0.4)">✅ Sin alertas activas</div>')
-    : `<div style="text-align:center;padding:40px;color:rgba(255,255,255,0.4)">Panel <b>${titles[type]||type}</b> en desarrollo</div>`;
   panel.classList.add('open');
+  renderAlertsPanel();
 }
 function closePanel(){ const p=document.getElementById('sidePanel'); if(p) p.classList.remove('open'); }
+
+function cleanAlertText(text){
+  // Varios avisos vienen "euskera/catalán // castellano": nos quedamos
+  // con la parte en castellano cuando existe.
+  if (!text) return '';
+  const parts = text.split(' // ');
+  return esc(parts.length > 1 ? parts[parts.length - 1] : parts[0]);
+}
+
+function renderAlertsPanel(){
+  const body = document.getElementById('panelBody');
+  const countEl = document.getElementById('panelCount');
+  if (!body) return;
+
+  let items = Object.values(activeAlerts);
+  const total = items.length;
+  if (currentPanelFilter !== 'all') items = items.filter(a => a.kind === currentPanelFilter);
+
+  if (countEl) countEl.textContent = total ? `${total} avisos activos` : 'Sin avisos activos';
+
+  if (!items.length) {
+    body.innerHTML = `<div style="text-align:center;padding:40px;color:var(--text-muted)">✅ ${total ? 'Sin avisos de este tipo' : 'Sin incidencias activas ahora mismo'}</div>`;
+    return;
+  }
+
+  const order = { cancelacion: 0, incidencia: 1, obras: 2, otros: 3 };
+  items.sort((a,b) => (order[a.kind]??9) - (order[b.kind]??9));
+
+  body.innerHTML = items.map(a => {
+    const meta = ALERT_KIND_META[a.kind] || ALERT_KIND_META.otros;
+    const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
+    const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
+    const train = a.train
+      ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
+      : '';
+    return `<div class="alert-card" style="border-left-color:${meta.color}">
+      <div class="alert-card-head">
+        <span class="alert-kind" style="color:${meta.color}">${meta.icon} ${meta.label}</span>
+        ${networks ? `<span class="alert-network">${networks}</span>` : ''}
+      </div>
+      ${lines ? `<div class="alert-lines">${lines}</div>` : ''}
+      <div class="alert-text">${cleanAlertText(a.text)}</div>
+      ${train}
+    </div>`;
+  }).join('');
+}
+
+function wireAlertsPanel(){
+  document.getElementById('alertsFab')?.addEventListener('click', () => openPanel('alertas'));
+  document.getElementById('closeSidePanel')?.addEventListener('click', closePanel);
+  document.querySelectorAll('.panel-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.panel-filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentPanelFilter = btn.dataset.kind;
+      renderAlertsPanel();
+    });
+  });
+}
 function toggleLayer(n){
   const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
   const l = map2layer[n];
