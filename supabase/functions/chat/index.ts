@@ -5,7 +5,7 @@
 // el código ni en el navegador. El navegador solo habla con esta función.
 // ==========================================
 
-const COHERE_API_KEY = Deno.env.get('COHERE_API_KEY');
+const COHERE_API_KEY = Deno.env.get('CLIENT_KEY'); // secret guardado en Supabase con este nombre
 const COHERE_MODEL = Deno.env.get('COHERE_MODEL') || 'command-r-plus';
 
 const corsHeaders = {
@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
 
   if (!COHERE_API_KEY) {
     return new Response(
-      JSON.stringify({ error: 'COHERE_API_KEY no configurada en los secrets de este proyecto de Supabase' }),
+      JSON.stringify({ error: 'CLIENT_KEY no configurada en los secrets de este proyecto de Supabase' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
