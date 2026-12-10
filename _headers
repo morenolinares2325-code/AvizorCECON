@@ -1,0 +1,23 @@
+# Evita que Cloudflare sirva una copia en cache de la app despues de cada
+# despliegue: así cada "git push" se ve reflejado al momento, sin esperar
+# a que caduque la cache del borde (antes tardaba 20-60s en notarse).
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/app
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/app.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/modules/*
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/css/*
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/js/*
+  Cache-Control: no-cache, no-store, must-revalidate
