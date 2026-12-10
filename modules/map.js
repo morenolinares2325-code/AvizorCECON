@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v5.4
+   AVIZORCECON — MAP MODULE v5.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v5.4] Mapa iniciado');
+  console.log('[AvizorCECON v5.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -298,19 +298,19 @@ function col(t){
   // que manda la API (AV, AVLO, AV-MD, LD, MD, CERC), confirmado en vivo.
   const cat  = (t.productCategory||'').toUpperCase();
   const name = (t.productName||'').toUpperCase();
-  if (cat === 'AV' || cat === 'AVLO')        return '#dc3545'; // Alta Velocidad / Avlo
-  if (cat === 'AV-MD' || /AVANT/.test(name)) return '#e83e8c'; // Avant
-  if (cat === 'LD')                          return '#ff6b35'; // Alvia / Euromed / Intercity
-  if (cat === 'MD')                          return '#ffc107'; // Media Distancia / Regional Express
-  if (cat === 'CERC')                        return '#17a2b8'; // Cercanias
+  if (cat === 'AV' || cat === 'AVLO')        return '#8e44ad'; // Alta Velocidad / Avlo -> morado
+  if (cat === 'AV-MD' || /AVANT/.test(name)) return '#e83e8c'; // Avant -> rosa
+  if (cat === 'LD')                          return '#ff6b35'; // Alvia / Euromed / Intercity -> naranja
+  if (cat === 'MD')                          return '#ff6b35'; // Media Distancia / Regional Express -> naranja
+  if (cat === 'CERC')                        return '#dc3545'; // Cercanias -> rojo
   // Respaldo por coincidencia de texto libre, por si la API cambia los codigos
   const p = (cat + ' ' + name + ' ' + (t.type||'')).toUpperCase();
-  if (/AVE/.test(p))        return '#dc3545';
+  if (/AVE/.test(p))        return '#8e44ad';
   if (/ALVIA/.test(p))      return '#ff6b35';
   if (/AVANT/.test(p))      return '#e83e8c';
-  if (/MD|MEDIA/.test(p))   return '#ffc107';
-  if (/REG/.test(p))        return '#28a745';
-  if (/COMMUTER|CER|ROD/.test(p)) return '#17a2b8';
+  if (/MD|MEDIA/.test(p))   return '#ff6b35';
+  if (/REG/.test(p))        return '#ff6b35';
+  if (/COMMUTER|CER|ROD/.test(p)) return '#dc3545';
   return '#6c757d';
 }
 function label(t){ return (t.productCode || t.trainCode || t.line || 'TR').toString().substring(0,4).toUpperCase(); }
@@ -477,6 +477,10 @@ function normTxt(s){
 function getAlertRegion(a){
   const slugSet = new Set((a.networks||[]).map(n => n.slug));
   for (const r of REGION_DEFS) if (r.slugs.some(sl => slugSet.has(sl))) return r;
+  // Prioridad al destino: un tren que cruza de zona (ej. origen Leon,
+  // destino Bilbao) se clasifica por donde llega, no por donde sale.
+  const destTxt = normTxt(a.train && a.train.destination);
+  if (destTxt) for (const r of REGION_DEFS) if (r.kw.some(k => destTxt.includes(k))) return r;
   const haystack = normTxt([
     ...(a.stations||[]).map(s => s.label),
     a.train && a.train.origin, a.train && a.train.destination, a.text
