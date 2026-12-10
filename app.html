@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AvizorCECON — Centro de Coordinación y Control de Emergencias</title>
-  <link rel="stylesheet" href="css/main.css?v=20261207N">
+  <link rel="stylesheet" href="css/main.css?v=20261207O">
   <link rel="stylesheet" href="css/map.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <!-- Embeds oficiales de X (Twitter) para el panel de incidencias -->
+  <script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
 </head>
 <body class="app-page">
 
@@ -33,7 +35,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v4.8</span>
+          <span class="logo-version">v4.9</span>
         </div>
       </div>
     </div>
@@ -211,15 +213,37 @@
           <h3>🚨 Incidencias en tiempo real</h3>
           <button class="btn-icon" id="closeSidePanel" title="Cerrar">✕</button>
         </div>
-        <div class="side-panel-count" id="panelCount">Cargando…</div>
-        <div class="side-panel-filters">
-          <button class="panel-filter-btn active" data-kind="all">Todas</button>
-          <button class="panel-filter-btn" data-kind="cancelacion">Cancelaciones</button>
-          <button class="panel-filter-btn" data-kind="incidencia">Incidencias</button>
-          <button class="panel-filter-btn" data-kind="obras">Obras</button>
+
+        <div class="side-panel-source-tabs">
+          <button class="source-tab-btn active" data-source="oficial">📊 Oficial</button>
+          <button class="source-tab-btn" data-source="twitter">🐦 Redes (X)</button>
         </div>
-        <div class="side-panel-body" id="panelBody">
-          <div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando incidencias…</div>
+
+        <!-- Vista 1: avisos oficiales Renfe/Adif -->
+        <div class="side-panel-view" id="viewOficial">
+          <div class="side-panel-count" id="panelCount">Cargando…</div>
+          <div class="side-panel-fuente">Fuente: avisos oficiales de Renfe/Adif (vía RadarDeTrenes)</div>
+          <div class="side-panel-filters">
+            <button class="panel-filter-btn active" data-kind="all">Todas</button>
+            <button class="panel-filter-btn" data-kind="cancelacion">Cancelaciones</button>
+            <button class="panel-filter-btn" data-kind="incidencia">Incidencias</button>
+            <button class="panel-filter-btn" data-kind="obras">Obras</button>
+          </div>
+          <div class="side-panel-body" id="panelBody">
+            <div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando incidencias…</div>
+          </div>
+        </div>
+
+        <!-- Vista 2: lo que se comenta en X (cuentas oficiales embebidas) -->
+        <div class="side-panel-view" id="viewTwitter" style="display:none">
+          <div class="side-panel-fuente">Fuente: cuentas oficiales en X, embebidas en directo (no son avisos verificados por CECON)</div>
+          <div class="side-panel-filters" id="twitterAccountTabs">
+            <button class="panel-filter-btn active" data-handle="InfoRenfe">@InfoRenfe</button>
+            <button class="panel-filter-btn" data-handle="infoadif">@infoadif</button>
+            <button class="panel-filter-btn" data-handle="rodalies">@rodalies</button>
+            <button class="panel-filter-btn" data-handle="CercaniasMadrid">@CercaniasMadrid</button>
+          </div>
+          <div class="side-panel-body" id="twitterEmbedContainer" style="padding:8px;"></div>
         </div>
       </aside>
     </section>
@@ -554,7 +578,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261209O"></script>
+  <script src="modules/map.js?v=20261209P"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

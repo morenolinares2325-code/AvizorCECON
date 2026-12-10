@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.8
+   AVIZORCECON — MAP MODULE v4.9
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.8] Mapa iniciado');
+  console.log('[AvizorCECON v4.9] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -350,6 +350,54 @@ const ALERT_KIND_META = {
   otros:       { label: 'Aviso',       color: '#8b949e', icon: 'ℹ️' }
 };
 
+/* Zonas geograficas para agrupar los avisos. Se detecta primero por la
+   red de Cercanias del aviso (dato fiable) y, si no hay, por palabras
+   clave de estaciones/origen-destino (avisos de Larga/Media Distancia,
+   que no traen red asociada). */
+const REGION_DEFS = [
+  { key:'centro', label:'Centro', sub:'Madrid · Castilla y León · Castilla-La Mancha · Extremadura',
+    slugs:['madrid'],
+    kw:['madrid','toledo','ciudad real','cuenca','guadalajara','albacete','talavera','valladolid','leon','burgos','salamanca','zamora','palencia','avila','segovia','soria','caceres','badajoz','merida','plasencia','puertollano','aranjuez','alcazar','chamartin','atocha'] },
+  { key:'norte', label:'Norte', sub:'Galicia · Asturias · Cantabria · País Vasco · Navarra · La Rioja',
+    slugs:['bilbao','san-sebastian'],
+    kw:['bilbao','bilbo','sebastian','donostia','vitoria','gasteiz','santander','oviedo','gijon','aviles','pamplona','iruna','logrono','coruna','vigo','santiago','lugo','ourense','pontevedra','irun'] },
+  { key:'sur', label:'Sur', sub:'Andalucía',
+    slugs:['sevilla','cadiz','malaga'],
+    kw:['sevilla','cadiz','malaga','cordoba','granada','jaen','huelva','almeria','jerez','algeciras','antequera'] },
+  { key:'este', label:'Este', sub:'Cataluña · C. Valenciana · Murcia · Aragón',
+    slugs:['barcelona','valencia','murcia'],
+    kw:['barcelona','girona','gerona','lleida','lerida','tarragona','valencia','castellon','alicante','murcia','cartagena','zaragoza','huesca','teruel','palma','mallorca'] }
+];
+const REGION_OTHER = { key:'otras', label:'Otras zonas', sub:'Red general / sin zona identificada' };
+
+function normTxt(s){
+  return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+}
+
+function getAlertRegion(a){
+  const slugSet = new Set((a.networks||[]).map(n => n.slug));
+  for (const r of REGION_DEFS) if (r.slugs.some(sl => slugSet.has(sl))) return r;
+  const haystack = normTxt([
+    ...(a.stations||[]).map(s => s.label),
+    a.train && a.train.origin, a.train && a.train.destination, a.text
+  ].filter(Boolean).join(' '));
+  for (const r of REGION_DEFS) if (r.kw.some(k => haystack.includes(k))) return r;
+  return REGION_OTHER;
+}
+
+/* Marca de tiempo para ordenar de mas reciente a mas antigua: usa
+   activeFrom si lo trae el aviso, o si no la hora de salida del tren
+   (son cancelaciones de hoy) y en ultimo caso queda al final. */
+function getAlertTime(a){
+  if (a.activeFrom) { const t = new Date(a.activeFrom).getTime(); if (!isNaN(t)) return t; }
+  if (a.train && a.train.departure) {
+    const hoy = new Date().toISOString().slice(0,10);
+    const t = new Date(`${hoy}T${a.train.departure}:00`).getTime();
+    if (!isNaN(t)) return t;
+  }
+  return 0;
+}
+
 function openPanel(type){
   const panel=document.getElementById('sidePanel');
   if (!panel) return;
@@ -364,6 +412,26 @@ function cleanAlertText(text){
   if (!text) return '';
   const parts = text.split(' // ');
   return esc(parts.length > 1 ? parts[parts.length - 1] : parts[0]);
+}
+
+function renderAlertCard(a){
+  const meta = ALERT_KIND_META[a.kind] || ALERT_KIND_META.otros;
+  const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
+  const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
+  const ts = getAlertTime(a);
+  const hora = ts ? new Date(ts).toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'}) : '';
+  const train = a.train
+    ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
+    : '';
+  return `<div class="alert-card" style="border-left-color:${meta.color}">
+      <div class="alert-card-head">
+        <span class="alert-kind" style="color:${meta.color}">${meta.icon} ${meta.label}</span>
+        <span class="alert-network">${hora ? hora + (networks ? ' · ' : '') : ''}${networks}</span>
+      </div>
+      ${lines ? `<div class="alert-lines">${lines}</div>` : ''}
+      <div class="alert-text">${cleanAlertText(a.text)}</div>
+      ${train}
+    </div>`;
 }
 
 function renderAlertsPanel(){
@@ -382,24 +450,26 @@ function renderAlertsPanel(){
     return;
   }
 
-  const order = { cancelacion: 0, incidencia: 1, obras: 2, otros: 3 };
-  items.sort((a,b) => (order[a.kind]??9) - (order[b.kind]??9));
+  // Agrupar por zona geografica y, dentro de cada zona, ordenar de mas
+  // reciente a mas antigua.
+  const groups = {};
+  items.forEach(a => {
+    const r = getAlertRegion(a);
+    if (!groups[r.key]) groups[r.key] = { def: r, items: [] };
+    groups[r.key].items.push(a);
+  });
+  const zoneOrder = ['centro','norte','sur','este','otras'];
+  const orderedGroups = zoneOrder.map(k => groups[k]).filter(Boolean);
 
-  body.innerHTML = items.map(a => {
-    const meta = ALERT_KIND_META[a.kind] || ALERT_KIND_META.otros;
-    const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
-    const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
-    const train = a.train
-      ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
-      : '';
-    return `<div class="alert-card" style="border-left-color:${meta.color}">
-      <div class="alert-card-head">
-        <span class="alert-kind" style="color:${meta.color}">${meta.icon} ${meta.label}</span>
-        ${networks ? `<span class="alert-network">${networks}</span>` : ''}
+  body.innerHTML = orderedGroups.map(g => {
+    g.items.sort((a,b) => getAlertTime(b) - getAlertTime(a));
+    return `<div class="alert-zone">
+      <div class="alert-zone-header">
+        <span class="alert-zone-title">${esc(g.def.label)}</span>
+        <span class="alert-zone-sub">${esc(g.def.sub)}</span>
+        <span class="alert-zone-count">${g.items.length}</span>
       </div>
-      ${lines ? `<div class="alert-lines">${lines}</div>` : ''}
-      <div class="alert-text">${cleanAlertText(a.text)}</div>
-      ${train}
+      ${g.items.map(renderAlertCard).join('')}
     </div>`;
   }).join('');
 }
@@ -407,14 +477,56 @@ function renderAlertsPanel(){
 function wireAlertsPanel(){
   document.getElementById('alertsFab')?.addEventListener('click', () => openPanel('alertas'));
   document.getElementById('closeSidePanel')?.addEventListener('click', closePanel);
-  document.querySelectorAll('.panel-filter-btn').forEach(btn => {
+
+  document.querySelectorAll('.panel-filter-btn[data-kind]').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.panel-filter-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel-filter-btn[data-kind]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentPanelFilter = btn.dataset.kind;
       renderAlertsPanel();
     });
   });
+
+  document.querySelectorAll('.source-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.source-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const src = btn.dataset.source;
+      const vOficial = document.getElementById('viewOficial');
+      const vTwitter = document.getElementById('viewTwitter');
+      if (vOficial) vOficial.style.display = src === 'oficial' ? '' : 'none';
+      if (vTwitter) vTwitter.style.display = src === 'twitter' ? '' : 'none';
+      const embed = document.getElementById('twitterEmbedContainer');
+      if (src === 'twitter' && embed && !embed.dataset.loaded) loadTwitterEmbed('InfoRenfe');
+    });
+  });
+
+  document.querySelectorAll('#twitterAccountTabs .panel-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#twitterAccountTabs .panel-filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      loadTwitterEmbed(btn.dataset.handle);
+    });
+  });
+}
+
+/* Timeline embebida oficial de X (Twitter widgets.js) para cuentas reales
+   de Renfe/Adif/Cercanias: no hay API de pago de por medio, es el embed
+   publico que ofrece X para cualquier web. */
+function loadTwitterEmbed(handle){
+  const c = document.getElementById('twitterEmbedContainer');
+  if (!c) return;
+  c.dataset.loaded = '1';
+  c.innerHTML = '';
+  const a = document.createElement('a');
+  a.className = 'twitter-timeline';
+  a.setAttribute('data-theme', 'dark');
+  a.setAttribute('data-height', '560');
+  a.setAttribute('data-chrome', 'noheader nofooter noborders transparent');
+  a.href = `https://twitter.com/${handle}?ref_src=twsrc%5Etfw`;
+  a.textContent = `Tuits de @${handle}`;
+  c.appendChild(a);
+  if (window.twttr && window.twttr.widgets) window.twttr.widgets.load(c);
 }
 function toggleLayer(n){
   const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
