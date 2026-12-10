@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.15
+   AVIZORCECON — MAP MODULE v7.1
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -119,7 +119,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.15] Mapa iniciado');
+  console.log('[AvizorCECON v7.1] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -151,7 +151,6 @@ async function loadLines() {
           .addTo(lineLayer);
       } catch(e) { console.warn('[Líneas] geometría inválida en', line.code, e.message); }
     });
-    console.log('[Líneas] OK —', lines.length, 'líneas de Cercanías');
   } catch(e) {
     console.warn('[Líneas] RadarDeTrenes falló:', e.message);
   }
@@ -174,7 +173,6 @@ async function loadNetworkFile(url, layer, color, label, paneName) {
     const geo = await r.json();
     layer.clearLayers();
     L.geoJSON(geo, { pane: paneName, style: { color, weight: 3, opacity: 0.85 } }).addTo(layer);
-    console.log(`[Red ${label}] OK —`, (geo.features||[]).length, 'tramos');
   } catch(e) {
     console.warn(`[Red ${label}] no disponible:`, e.message);
   }
@@ -203,7 +201,6 @@ async function loadAlerts() {
     recientes.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
     updateAlertsFab();
     if (document.getElementById('sidePanel')?.classList.contains('open')) renderAlertsPanel();
-    console.log('[Incidencias] OK —', recientes.length, 'avisos de las ultimas 48h (de', items.length, 'totales)');
   } catch(e) {
     console.warn('[Incidencias] Error:', e.message);
   }
@@ -237,7 +234,6 @@ async function loadStations() {
       marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
       STATION_MARKERS.set(s.code, marker);
     });
-    console.log('[Estaciones] OK —', stations.length, 'estaciones cargadas');
   } catch(e) {
     console.warn('[Estaciones] Error:', e.message);
   }
@@ -255,7 +251,6 @@ async function loadFleet() {
     updateTrains(trains);
     showStatus(`${trains.length} trenes activos`, trains.length ? 'ok' : 'warn');
     if (window.updateLiveStatus) updateLiveStatus(trains.length);
-    console.log('[Flota] OK —', trains.length, 'trenes en España');
   } catch(e) {
     console.warn('[Flota] Error:', e.message);
     showStatus('Sin conexión a flota en vivo', 'err');
@@ -754,7 +749,6 @@ function toggleLayer(n){
   const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
   const l = map2layer[n];
   if (l) { map.hasLayer(l) ? map.removeLayer(l) : l.addTo(map); }
-  console.log('[Layer]', n);
 }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
@@ -826,7 +820,6 @@ async function runRouteQueue(){
    el mapa, asi que se descarta en vez de dibujarse mal. */
 function drawRoute(route, isAVE){
   if (route.geometrySource === 'renfe') {
-    console.log('[Ruta LD] Descartada (sin ruteo real):', route.trainId);
     return;
   }
   const pts = (route.geometry || []).filter(p =>
@@ -881,7 +874,6 @@ async function loadPKInView() {
       }).bindPopup(buildPKPopup(f), { maxWidth: 260 })
         .addTo(pkLayer);
     });
-    console.log('[PK] OK —', (json.features || []).length, 'hitos en la vista actual');
   } catch (e) {
     console.warn('[PK] Error:', e.message);
   } finally {
@@ -1306,7 +1298,6 @@ async function loadInstalacionesOSMInView(){
       if (typeof lat !== 'number' || typeof lon !== 'number') return;
       drawInstalacionOSM(el, lat, lon);
     });
-    console.log('[Instalaciones OSM] OK —', (json.elements||[]).length, 'elementos en vista');
   } catch(e) {
     console.warn('[Instalaciones OSM] Error:', e.message);
   } finally {
