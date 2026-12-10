@@ -11,6 +11,11 @@ let AGENTES = [];
 let selectedServicio = null;
 let serviciosEditable = false; // true si la tabla servicios ya existe en Supabase
 
+/* Agente de guardia "actual": fijo para todos los informes hasta que
+   el operador lo cambie explicitamente (barra superior del formulario). */
+let GUARDIA_ACTUAL = { nombre: '', tlf: '', aviso: 'telefono' };
+let selectedGuardiaAgente = null;
+
 /* ---------- Plantillas reales de parte CECON ---------- */
 const TEMPLATES = {
   descubierto: {
@@ -131,6 +136,7 @@ async function initIncidents() {
   incidentsLoaded = true;
 
   await Promise.all([loadServicios(), loadAgentes()]);
+  await loadGuardiaActual();
   populateTypeSelect();
   populateFilterSelect();
   wireIncidentsSubnav();
@@ -142,11 +148,11 @@ async function initIncidents() {
     onSelect: s => { selectedServicio = s; renderServicioInfo(); }
   });
   setupCombobox({
-    inputId: 'incAgente', dropdownId: 'incAgenteDropdown',
+    inputId: 'guardiaAgenteInput', dropdownId: 'guardiaAgenteDropdown',
     getItems: q => filtrarAgentes(q),
     getLabel: a => a.nombre,
     getSub: a => a.tlf ? 'Tel. ' + a.tlf : '',
-    onSelect: () => {}
+    onSelect: a => { selectedGuardiaAgente = a; }
   });
 
   // Set datetime default = ahora
@@ -178,8 +184,98 @@ async function initIncidents() {
   document.getElementById('addServicioBtn')?.addEventListener('click', addServicioBlank);
   document.getElementById('addAgenteBtn')?.addEventListener('click', addAgenteBlank);
 
+  document.getElementById('cambiarGuardiaBtn')?.addEventListener('click', openCambiarGuardiaModal);
+  document.getElementById('closeCambiarGuardiaModal')?.addEventListener('click', closeCambiarGuardiaModal);
+  document.getElementById('cancelCambiarGuardiaBtn')?.addEventListener('click', closeCambiarGuardiaModal);
+  document.getElementById('guardarGuardiaBtn')?.addEventListener('click', guardarGuardiaActual);
+  document.getElementById('cambiarGuardiaModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeCambiarGuardiaModal();
+  });
+
   renderExtraFields();
   loadIncidentList();
+}
+
+/* ---------- Agente de guardia actual (fijo, compartido via Supabase) ---------- */
+async function loadGuardiaActual() {
+  try {
+    const r = await supaFetch('config_turno?select=*&id=eq.1');
+    if (r.ok) {
+      const rows = await r.json();
+      if (rows.length) {
+        GUARDIA_ACTUAL = {
+          nombre: rows[0].agente_nombre || '',
+          tlf: rows[0].agente_tlf || '',
+          aviso: rows[0].aviso_por || 'telefono'
+        };
+        renderGuardiaBar();
+        return;
+      }
+    }
+  } catch (e) { /* tabla config_turno aun no existe: seguimos con respaldo local */ }
+
+  try {
+    const cached = JSON.parse(localStorage.getItem('cecon_guardia_actual') || 'null');
+    if (cached && cached.nombre) { GUARDIA_ACTUAL = cached; renderGuardiaBar(); return; }
+  } catch (e) { /* ignorar */ }
+
+  if (AGENTES.length) {
+    GUARDIA_ACTUAL = { nombre: AGENTES[0].nombre, tlf: AGENTES[0].tlf || '', aviso: 'telefono' };
+  }
+  renderGuardiaBar();
+}
+
+function renderGuardiaBar() {
+  const n = document.getElementById('guardiaBarNombre');
+  const a = document.getElementById('guardiaBarAviso');
+  if (n) n.textContent = GUARDIA_ACTUAL.nombre || 'Sin asignar';
+  if (a) a.textContent = GUARDIA_ACTUAL.aviso === 'teams' ? 'TEAMS' : 'Teléfono';
+}
+
+function openCambiarGuardiaModal() {
+  const modal = document.getElementById('cambiarGuardiaModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const input = document.getElementById('guardiaAgenteInput');
+  if (input) input.value = GUARDIA_ACTUAL.nombre || '';
+  const aviso = document.getElementById('guardiaAvisoSelect');
+  if (aviso) aviso.value = GUARDIA_ACTUAL.aviso || 'telefono';
+  selectedGuardiaAgente = AGENTES.find(a => a.nombre === GUARDIA_ACTUAL.nombre) || null;
+}
+
+function closeCambiarGuardiaModal() {
+  document.getElementById('cambiarGuardiaModal')?.classList.add('hidden');
+}
+
+async function guardarGuardiaActual() {
+  const nombre = document.getElementById('guardiaAgenteInput')?.value.trim();
+  const aviso = document.getElementById('guardiaAvisoSelect')?.value || 'telefono';
+  if (!nombre) { showToast('Indica el agente de guardia', 'error'); return; }
+
+  const match = (selectedGuardiaAgente && selectedGuardiaAgente.nombre === nombre)
+    ? selectedGuardiaAgente
+    : AGENTES.find(a => a.nombre === nombre);
+  GUARDIA_ACTUAL = { nombre, tlf: match ? (match.tlf || '') : '', aviso };
+
+  try { localStorage.setItem('cecon_guardia_actual', JSON.stringify(GUARDIA_ACTUAL)); } catch (e) { /* ignorar */ }
+
+  try {
+    await supaFetch('config_turno?on_conflict=id', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        id: 1,
+        agente_nombre: GUARDIA_ACTUAL.nombre,
+        agente_tlf: GUARDIA_ACTUAL.tlf,
+        aviso_por: GUARDIA_ACTUAL.aviso,
+        updated_at: new Date().toISOString()
+      })
+    });
+  } catch (e) { /* tabla config_turno aun no existe: se queda en este dispositivo */ }
+
+  renderGuardiaBar();
+  closeCambiarGuardiaModal();
+  showToast('Agente de guardia actualizado');
 }
 
 /* ---------- Carga de datos: Supabase primero, JSON local de respaldo ---------- */
@@ -427,8 +523,8 @@ function readExtraFields(type) {
 function buildContext(type) {
   const dt = document.getElementById('incDateTime')?.value;
   const laborable = esHorarioLaborable(dt);
-  const agenteNombre = document.getElementById('incAgente')?.value.trim();
-  const notifyMethod = document.getElementById('incNotifyMethod')?.value || 'telefono';
+  const agenteNombre = GUARDIA_ACTUAL.nombre || '';
+  const notifyMethod = GUARDIA_ACTUAL.aviso || 'telefono';
 
   const agenteLine = agenteNombre
     ? (notifyMethod === 'teams'
@@ -525,7 +621,7 @@ function copyIncidentText() {
 }
 
 function resetForm() {
-  ['incGuard','incServicio','incAgente','incDescription','incGenerated'].forEach(id => {
+  ['incGuard','incServicio','incDescription','incGenerated'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });

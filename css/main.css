@@ -1953,3 +1953,32 @@ select option { background: var(--bg-elevated); }
   background: var(--border);
   flex-shrink: 0;
 }
+
+/* ---- Barra de agente de guardia (fijo, Informes) ---- */
+.guardia-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 10px 14px;
+  margin: 2px 0 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.guardia-bar strong { color: var(--text-primary); }
+.guardia-bar-sep { color: var(--text-muted); }
+.btn-link {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-family: var(--font);
+}
+.btn-link:hover { text-decoration: underline; }

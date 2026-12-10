@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v6.1</span>
+          <span class="logo-version">v6.2</span>
         </div>
       </div>
     </div>
@@ -275,6 +275,15 @@
           <!-- Form -->
           <div class="incident-form-panel" id="incidentFormPanel">
             <h3>Generar informe — Plantilla VS</h3>
+
+            <div class="guardia-bar" id="guardiaBar">
+              <span class="guardia-bar-icon">🛡️</span>
+              <span>Agente de guardia: <strong id="guardiaBarNombre">—</strong></span>
+              <span class="guardia-bar-sep">·</span>
+              <span>Aviso por: <strong id="guardiaBarAviso">—</strong></span>
+              <button class="btn-link" id="cambiarGuardiaBtn">Cambiar</button>
+            </div>
+
             <div class="form-row">
               <div class="form-group">
                 <label>Operador CECON (redacta)</label>
@@ -297,21 +306,6 @@
               </div>
             </div>
             <div id="incServicioInfo" class="servicio-info" style="display:none"></div>
-
-            <div class="form-row">
-              <div class="form-group combo-wrap">
-                <label>Agente de guardia</label>
-                <input type="text" id="incAgente" autocomplete="off" placeholder="Nombre del agente de guardia...">
-                <div id="incAgenteDropdown" class="combo-dropdown"></div>
-              </div>
-              <div class="form-group">
-                <label>Aviso al agente por</label>
-                <select id="incNotifyMethod">
-                  <option value="telefono">Teléfono</option>
-                  <option value="teams">TEAMS</option>
-                </select>
-              </div>
-            </div>
 
             <div id="incExtraFields" class="extra-fields"></div>
 
@@ -341,6 +335,33 @@
             </div>
             <div id="incidentList" class="incident-list">
               <p class="empty-state">No hay informes guardados aún.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Modal: cambiar agente de guardia actual (fijo para todos los informes) -->
+        <div id="cambiarGuardiaModal" class="modal hidden">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h3>Agente de guardia actual</h3>
+              <button class="modal-close" id="closeCambiarGuardiaModal">✕</button>
+            </div>
+            <p class="hint">Se queda fijo en todos los informes hasta que lo vuelvas a cambiar.</p>
+            <div class="form-group combo-wrap">
+              <label>Agente de guardia</label>
+              <input type="text" id="guardiaAgenteInput" autocomplete="off" placeholder="Nombre del agente de guardia...">
+              <div id="guardiaAgenteDropdown" class="combo-dropdown"></div>
+            </div>
+            <div class="form-group">
+              <label>Aviso al agente por</label>
+              <select id="guardiaAvisoSelect">
+                <option value="telefono">Teléfono</option>
+                <option value="teams">TEAMS</option>
+              </select>
+            </div>
+            <div class="form-actions">
+              <button class="btn-secondary" id="cancelCambiarGuardiaBtn">Cancelar</button>
+              <button class="btn-primary" id="guardarGuardiaBtn">Guardar</button>
             </div>
           </div>
         </div>
@@ -650,7 +671,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261210I"></script>
+  <script src="modules/map.js?v=20261210J"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
