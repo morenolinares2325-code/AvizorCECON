@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.9
+   AVIZORCECON — MAP MODULE v6.10
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -23,6 +23,7 @@ let routeQueueRunning = false;
 /* Eventos marcados a mano en el mapa, instalaciones y buscador */
 let eventLayer = null;
 let instalacionesLayer = null;
+let instalacionesOsmLayer = null; // talleres/naves/subestaciones reales, de OpenStreetMap (bbox)
 let INSTALACIONES = [];
 let selectedEventType = null;
 let placingInstalacion = false;
@@ -88,6 +89,7 @@ function initMap() {
   pkLayer = L.layerGroup(); // capa de hitos PK (IGN): apagada por defecto, se activa desde el panel
   eventLayer = L.layerGroup(); // eventos marcados a mano (policia, averia, etc.): apagada por defecto
   instalacionesLayer = L.layerGroup(); // talleres/naves/subestaciones: apagada por defecto
+  instalacionesOsmLayer = L.layerGroup();
   trainLayer = L.markerClusterGroup({
     maxClusterRadius: 65,
     disableClusteringAtZoom: 15,
@@ -117,9 +119,10 @@ function initMap() {
   wireMapSearch();
   wireStationBoard();
   map.on('moveend zoomend', schedulePKReload);
+  map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.9] Mapa iniciado');
+  console.log('[AvizorCECON v6.10] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -750,7 +753,7 @@ function toggleLayer2(name, visible){
     stations: [stationLayer],
     pk: [pkLayer],
     incidents: [eventLayer],
-    instalaciones: [instalacionesLayer]
+    instalaciones: [instalacionesLayer, instalacionesOsmLayer]
   };
   (groups[name] || []).forEach(l => {
     if (!l) return;
@@ -758,6 +761,7 @@ function toggleLayer2(name, visible){
     if (!visible && map.hasLayer(l)) map.removeLayer(l);
   });
   if (name === 'pk' && visible) schedulePKReload();
+  if (name === 'instalaciones' && visible) scheduleInstalacionesOSMReload();
 }
 
 /* ========== TRAZADO REAL DE LARGA DISTANCIA ========== */
@@ -1269,4 +1273,92 @@ function renderStationBoard(){
       <div class="board-item-sub">Vía: no disponible en la fuente de datos</div>
     </div>
   `).join('');
+}
+
+/* ==========================================
+   INSTALACIONES — fuente real: OpenStreetMap (Overpass API)
+   Comprobado en vivo: OSM SÍ tiene talleres/cocheras/patios de vías
+   (railway=workshop / railway=yard) y subestaciones de tracción
+   ferroviaria (power=substation + substation=traction), muchas con
+   operator=Adif, nombre y hasta dirección. No es un dato oficial de
+   Adif/Renfe sino colaborativo (cualquiera puede editarlo), así que
+   puede faltar algo o estar desactualizado — para eso sigue estando
+   el botón de "+ Añadir instalación" a mano.
+   Se carga por recuadro visible (como los PK), para no pedir todo
+   el país de golpe.
+   ========================================== */
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const INSTALACIONES_MIN_ZOOM = 9;
+let instOsmReloadTimer = null;
+let instOsmLoading = false;
+
+function scheduleInstalacionesOSMReload(){
+  if (!map || !map.hasLayer(instalacionesOsmLayer)) return;
+  clearTimeout(instOsmReloadTimer);
+  instOsmReloadTimer = setTimeout(loadInstalacionesOSMInView, 500);
+}
+
+function osmInstalacionMeta(tags){
+  if (tags.power === 'substation') return { icon:'⚡', label:'Subestación de tracción' };
+  if (tags.railway === 'workshop') return { icon:'🔧', label:'Taller' };
+  if (tags.railway === 'yard') return { icon:'🏭', label:'Nave / patio de vías' };
+  return { icon:'📍', label:'Instalación' };
+}
+
+async function loadInstalacionesOSMInView(){
+  if (instOsmLoading || !map) return;
+  if (map.getZoom() < INSTALACIONES_MIN_ZOOM) {
+    instalacionesOsmLayer.clearLayers();
+    showStatus(`Acerca el zoom (≥ ${INSTALACIONES_MIN_ZOOM}) para ver talleres/naves/subestaciones de OSM`, 'info');
+    return;
+  }
+  instOsmLoading = true;
+  try {
+    const b = map.getBounds();
+    const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+    const query = `[out:json][timeout:25];(
+      node["railway"~"^(workshop|yard)$"](${bbox});
+      way["railway"~"^(workshop|yard)$"](${bbox});
+      node["power"="substation"]["substation"="traction"](${bbox});
+      way["power"="substation"]["substation"="traction"](${bbox});
+    );out center tags 300;`;
+    const r = await fetch(OVERPASS_URL, { method:'POST', body:'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const json = await r.json();
+    instalacionesOsmLayer.clearLayers();
+    (json.elements || []).forEach(el => {
+      const lat = el.lat ?? el.center?.lat;
+      const lon = el.lon ?? el.center?.lon;
+      if (typeof lat !== 'number' || typeof lon !== 'number') return;
+      drawInstalacionOSM(el, lat, lon);
+    });
+    console.log('[Instalaciones OSM] OK —', (json.elements||[]).length, 'elementos en vista');
+  } catch(e) {
+    console.warn('[Instalaciones OSM] Error:', e.message);
+  } finally {
+    instOsmLoading = false;
+  }
+}
+
+function drawInstalacionOSM(el, lat, lon){
+  const tags = el.tags || {};
+  const meta = osmInstalacionMeta(tags);
+  const marker = L.marker([lat, lon], {
+    icon: L.divIcon({
+      html: `<div style="font-size:18px;line-height:1;opacity:0.9;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
+      className: '', iconSize: [22,22], iconAnchor:[11,11]
+    })
+  }).addTo(instalacionesOsmLayer);
+  const dir = [tags['addr:street'], tags['addr:housenumber'], tags['addr:postcode'], tags['addr:city']].filter(Boolean).join(' ');
+  marker.bindPopup(`
+    <div class="pk-popup">
+      <h4>${meta.icon} ${esc(tags.name || meta.label)}</h4>
+      <div class="pk-popup-row"><span>Tipo</span><strong>${esc(meta.label)}</strong></div>
+      ${tags.operator ? `<div class="pk-popup-row"><span>Operador</span><strong>${esc(tags.operator)}</strong></div>` : ''}
+      ${tags.voltage ? `<div class="pk-popup-row"><span>Tensión</span><strong>${esc(tags.voltage)} V</strong></div>` : ''}
+      ${dir ? `<div class="pk-popup-row"><span>Dirección</span><strong>${esc(dir)}</strong></div>` : ''}
+      <div class="pk-popup-row"><span>Coordenadas</span><strong>${lat.toFixed(5)}, ${lon.toFixed(5)}</strong></div>
+      <p class="hint">Fuente: OpenStreetMap (dato colaborativo, no oficial de Adif/Renfe) — puede faltar o estar desactualizado.</p>
+    </div>
+  `, { maxWidth:260 });
 }
