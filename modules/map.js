@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v5.0
+   AVIZORCECON — MAP MODULE v5.1
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v5.0] Mapa iniciado');
+  console.log('[AvizorCECON v5.1] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -249,6 +249,7 @@ function updateTrains(trains) {
       // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
       const marker = L.marker(newPos, { icon: mkIcon(t) });
       marker.bindPopup(buildPopup(t), { maxWidth:270 });
+      marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
       marker.addTo(trainLayer);
       trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t });
     } else {
@@ -260,6 +261,7 @@ function updateTrains(trains) {
       st.data = t;
       st.marker.setIcon(mkIcon(t));
       st.marker.setPopupContent(buildPopup(t));
+      st.marker.setTooltipContent(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`);
     }
   });
 
@@ -301,18 +303,91 @@ function col(t){
 }
 function label(t){ return (t.productCode || t.trainCode || t.line || 'TR').toString().substring(0,4).toUpperCase(); }
 
+/* Familia de silueta segun el tipo de tren (idea aportada por el usuario):
+   alta velocidad (morro aerodinamico), media/regional (cabina interurbana)
+   o cercanias (unidad urbana con pantografo). El color de cada marcador
+   sigue usando col(t), para no romper la leyenda "Tipo de tren" ya
+   existente (AVE rojo, Alvia naranja, Avant rosa, MD amarillo, Regional
+   verde, Cercanías cian) — solo cambia el dibujo, no el color. */
+function trainFamily(t){
+  const p = (t.productCategory||t.productName||t.type||'').toUpperCase();
+  if (/COMMUTER|CER|ROD/.test(p)) return 'CER';
+  if (/AVE|ALVIA|AVANT/.test(p))  return 'ALTA';
+  return 'MD';
+}
+
+/* Aclara (amt>0) u oscurece (amt<0) un color hex, para el borde/relleno
+   interior del pin sin tener que mantener una paleta aparte por tipo. */
+function shade(hex, amt){
+  let c = String(hex||'#6c757d').replace('#','');
+  if (c.length === 3) c = c.split('').map(x=>x+x).join('');
+  const num = parseInt(c, 16) || 0;
+  let r=(num>>16)&255, g=(num>>8)&255, b=num&255;
+  const adj = v => Math.max(0, Math.min(255, Math.round(amt>0 ? v+(255-v)*amt : v+v*amt)));
+  r=adj(r); g=adj(g); b=adj(b);
+  return '#' + [r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+function trainSvgInner(family, acc){
+  if (family === 'ALTA') return `
+    <path d="M16 25 L17.5 14 C18.5 10.5 27.5 10.5 28.5 14 L30 25 Z" fill="#ffffff"/>
+    <path d="M18 18 L28 18 L27 14 C25.5 12.5 20.5 12.5 19 14 Z" fill="${acc}"/>
+    <path d="M16.5 22 L29.5 22" stroke="${acc}" stroke-width="1.5"/>
+    <circle cx="19" cy="23.5" r="1.2" fill="#facc15"/>
+    <circle cx="27" cy="23.5" r="1.2" fill="#facc15"/>`;
+  if (family === 'CER') return `
+    <path d="M20 11.5 L23 9 L26 11.5" fill="none" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/>
+    <line x1="20.5" y1="9" x2="25.5" y2="9" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/>
+    <rect x="16" y="12" width="14" height="13" rx="2" fill="#ffffff"/>
+    <rect x="18" y="14" width="4.3" height="5" rx="0.7" fill="${acc}"/>
+    <rect x="23.7" y="14" width="4.3" height="5" rx="0.7" fill="${acc}"/>
+    <rect x="17" y="20.5" width="12" height="2.2" fill="${acc}"/>
+    <circle cx="19" cy="23.6" r="1.1" fill="#fef08a"/>
+    <circle cx="27" cy="23.6" r="1.1" fill="#fef08a"/>`;
+  return `
+    <rect x="16" y="12" width="14" height="13" rx="2.5" fill="#ffffff"/>
+    <rect x="18" y="14" width="10" height="5" rx="1" fill="${acc}"/>
+    <line x1="23" y1="14" x2="23" y2="19" stroke="#ffffff" stroke-width="0.8"/>
+    <rect x="17" y="20.5" width="12" height="2" fill="${acc}"/>
+    <circle cx="19" cy="23.5" r="1.2" fill="#fef08a"/>
+    <circle cx="27" cy="23.5" r="1.2" fill="#fef08a"/>`;
+}
+
 function mkIcon(t){
-  const c = col(t), lbl = label(t);
+  const prin = col(t);
+  const acc = shade(prin, -0.55);
+  const borde = shade(prin, 0.5);
+  const family = trainFamily(t);
+  const bearing = (t.snapped && typeof t.snapped.bearing === 'number') ? t.snapped.bearing : null;
+  // Pulso de aviso: retraso relevante (>=15 min) sobre ese tren en concreto.
+  const enAlerta = t.delayMinutes != null && t.delayMinutes >= 15;
+  const ring = bearing != null
+    ? `<svg class="tren-rumbo-ring" viewBox="0 0 40 40" style="transform:rotate(${bearing}deg);">
+         <polygon points="20,0 24,5 16,5" fill="#ffffff" stroke="${prin}" stroke-width="1"/>
+       </svg>`
+    : '';
+  const html = `<div class="tren-marker-wrapper${enAlerta ? ' tren-en-alerta' : ''}">
+      <svg width="36" height="42" viewBox="0 0 46 54" style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.6));">
+        <path d="M23 3 C12 3 4 11.5 4 22 C4 34.5 23 51 23 51 C23 51 42 34.5 42 22 C42 11.5 34 3 23 3 Z"
+              fill="${prin}" stroke="#ffffff" stroke-width="2.2"/>
+        <circle cx="23" cy="21" r="13.5" fill="${acc}" stroke="${borde}" stroke-width="1.2"/>
+        ${trainSvgInner(family, acc)}
+      </svg>
+      ${ring}
+    </div>`;
   return L.divIcon({
     className:'',
-    html:`<div style="background:${c};color:#fff;font-size:8px;font-weight:700;padding:1px 4px;border-radius:3px;border:1px solid rgba(255,255,255,0.25);box-shadow:0 1px 3px rgba(0,0,0,0.6);white-space:nowrap;transition:none;line-height:1.3;">${lbl}</div>`,
-    iconAnchor:[16,8]
+    html,
+    iconSize:[36,42],
+    iconAnchor:[18,40],
+    popupAnchor:[0,-36]
   });
 }
 
 function buildPopup(t){
   const c = col(t);
   const delayTxt = t.delayMinutes != null ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora') : '—';
+  const velTxt = typeof t.speedKmh === 'number' ? `${Math.round(t.speedKmh)} km/h` : '—';
   return `<div style="font-family:sans-serif;font-size:13px;min-width:200px;">
     <div style="background:${c};color:#fff;padding:5px 9px;border-radius:4px 4px 0 0;font-weight:700;margin:-10px -10px 8px;">
       🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}
@@ -320,6 +395,7 @@ function buildPopup(t){
     <b>Origen:</b> ${esc(t.originName||t.originCode||'—')}<br>
     <b>Destino:</b> ${esc(t.destinationName||t.destinationCode||'—')}<br>
     <b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}<br>
+    <b>Velocidad:</b> ${velTxt}<br>
     <b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span>
   </div>`;
 }

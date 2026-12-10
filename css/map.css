@@ -205,3 +205,37 @@
   filter: saturate(1.4) brightness(0.75);
   mix-blend-mode: screen;
 }
+
+/* ==========================================
+   MARCADORES DE TREN — pin con silueta por tipo,
+   anillo de rumbo y pulso de alerta (retraso >=15 min)
+   ========================================== */
+.tren-marker-wrapper {
+  position: relative;
+  width: 36px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease;
+}
+.tren-marker-wrapper:hover {
+  transform: scale(1.18);
+  z-index: 1000 !important;
+}
+
+.tren-rumbo-ring {
+  position: absolute;
+  top: 3px;
+  left: 2px;
+  width: 32px;
+  height: 32px;
+  pointer-events: none;
+  transition: transform 0.4s linear;
+}
+
+@keyframes pulso-seguridad {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(239,68,68,0.85)); }
+  50%      { filter: drop-shadow(0 0 10px rgba(239,68,68,1)); }
+}
+.tren-en-alerta svg:first-child { animation: pulso-seguridad 1.2s infinite; }
