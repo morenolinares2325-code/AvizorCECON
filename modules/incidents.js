@@ -9,6 +9,7 @@ let incidentsLoaded = false;
 let SERVICIOS = [];
 let AGENTES = [];
 let selectedServicio = null;
+let selectedCorrServicio = null;
 let serviciosEditable = false; // true si la tabla servicios ya existe en Supabase
 
 /* Agente de guardia "actual": fijo para todos los informes hasta que
@@ -162,7 +163,13 @@ async function initIncidents() {
   document.getElementById('incSearch')?.addEventListener('input', filterIncidents);
   document.getElementById('incFilter')?.addEventListener('change', filterIncidents);
 
-  document.getElementById('corrServicioSearch')?.addEventListener('input', renderCorreccionServicios);
+  setupCombobox({
+    inputId: 'corrServicioSearch', dropdownId: 'corrServicioDropdown',
+    getItems: q => filtrarServicios(q),
+    getLabel: s => s.nombre,
+    getSub: s => [s.empresa, s.cuarto].filter(Boolean).join(' · '),
+    onSelect: s => { selectedCorrServicio = s; renderCorreccionServicios(); }
+  });
   document.getElementById('addServicioBtn')?.addEventListener('click', addServicioBlank);
   document.getElementById('addAgenteBtn')?.addEventListener('click', addAgenteBlank);
 
@@ -691,8 +698,6 @@ function renderCorreccionServicios() {
   const list = document.getElementById('correccionServiciosList');
   const countEl = document.getElementById('corrServiciosCount');
   if (!list) return;
-  const q = document.getElementById('corrServicioSearch')?.value.trim() || '';
-  const items = q ? filtrarServicios(q).concat(SERVICIOS.filter(s => normTxt(s.nombre).includes(normTxt(q))).slice(20, 60)) : SERVICIOS.slice(0, 60);
   if (countEl) countEl.textContent = SERVICIOS.length;
 
   if (!serviciosEditable) {
@@ -700,13 +705,18 @@ function renderCorreccionServicios() {
     return;
   }
 
-  if (!items.length) { list.innerHTML = '<p class="empty-state">Sin resultados.</p>'; return; }
+  // Si el servicio seleccionado ya no existe en la lista (p.ej. tras un borrado), se olvida la selección
+  if (selectedCorrServicio && !SERVICIOS.some(s => s.id === selectedCorrServicio.id)) selectedCorrServicio = null;
 
-  list.innerHTML = items.map(s => servicioCardHtml(s)).join('');
-  items.forEach(s => {
-    document.getElementById(`guardarServicio_${s.id}`)?.addEventListener('click', () => guardarServicio(s.id));
-    document.getElementById(`borrarServicio_${s.id}`)?.addEventListener('click', () => borrarServicio(s.id));
-  });
+  if (!selectedCorrServicio) {
+    list.innerHTML = '<p class="empty-state">Busca un servicio por su indicativo (ej: C5) y selecciónalo en el desplegable para editarlo.</p>';
+    return;
+  }
+
+  const s = selectedCorrServicio;
+  list.innerHTML = servicioCardHtml(s);
+  document.getElementById(`guardarServicio_${s.id}`)?.addEventListener('click', () => guardarServicio(s.id));
+  document.getElementById(`borrarServicio_${s.id}`)?.addEventListener('click', () => borrarServicio(s.id));
 }
 
 function servicioCardHtml(s) {
@@ -747,6 +757,8 @@ async function guardarServicio(id) {
     const rows = await r.json();
     const idx = SERVICIOS.findIndex(s => s.id === id);
     if (idx >= 0 && rows[0]) SERVICIOS[idx] = rowToServicio(rows[0]);
+    if (selectedCorrServicio && selectedCorrServicio.id === id && rows[0]) selectedCorrServicio = rowToServicio(rows[0]);
+    renderCorreccionServicios();
     showToast('Servicio guardado');
   } catch (e) {
     showToast('Error al guardar servicio: ' + e.message, 'error');
@@ -759,6 +771,7 @@ async function borrarServicio(id) {
     const r = await supaFetch(`servicios?id=eq.${id}`, { method: 'DELETE' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     SERVICIOS = SERVICIOS.filter(s => s.id !== id);
+    if (selectedCorrServicio && selectedCorrServicio.id === id) selectedCorrServicio = null;
     renderCorreccionServicios();
     showToast('Servicio eliminado');
   } catch (e) {
@@ -775,7 +788,9 @@ async function addServicioBlank() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const rows = await r.json();
     SERVICIOS.unshift(rowToServicio(rows[0]));
-    document.getElementById('corrServicioSearch').value = '';
+    selectedCorrServicio = SERVICIOS[0];
+    const searchInput = document.getElementById('corrServicioSearch');
+    if (searchInput) searchInput.value = SERVICIOS[0].nombre;
     renderCorreccionServicios();
     showToast('Servicio añadido — rellena sus datos y guarda');
   } catch (e) {

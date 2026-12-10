@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.7
+   AVIZORCECON — MAP MODULE v6.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -98,7 +98,7 @@ function initMap() {
   wireAlertsPanel();
   map.on('moveend zoomend', schedulePKReload);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.7] Mapa iniciado');
+  console.log('[AvizorCECON v6.8] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -253,7 +253,7 @@ function updateTrains(trains) {
     if (!st) {
       // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
       const marker = L.marker(newPos, { icon: mkIcon(t) });
-      marker.bindPopup(buildPopup(t), { maxWidth:270 });
+      marker.bindPopup(buildPopup(t), { maxWidth:270, autoPan:false });
       marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
       marker.addTo(trainLayer);
       trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t });
@@ -821,12 +821,14 @@ function buildPKPopup(f) {
   return `
     <div class="pk-popup">
       <h4>📍 Hito kilométrico (IGN)</h4>
-      <div class="pk-popup-row"><span>PK aprox.</span><strong>${esc(p.numero != null ? p.numero : '?')}</strong></div>
+      <div class="pk-popup-row"><span>Nº de hito (ref. IGN)</span><strong>${esc(p.numero != null ? p.numero : '?')}</strong></div>
       <div class="pk-popup-row"><span>Tramo (ref.)</span><strong>${esc(p.localid_tramo || '-')}</strong></div>
       <div class="pk-popup-row"><span>Coordenadas</span><strong>${lat}, ${lon}</strong></div>
-      <p class="hint">Dato de referencia de la capa pública del IGN ("TN Hito"). No identifica el nombre
-      de la línea ni sustituye la señalización física en vía — verifica siempre el PK exacto con
-      Control de Tráfico o el hito físico antes de actuar.</p>
+      <p class="hint">Este número es el identificador interno del hito en la capa pública del IGN, no el PK
+      oficial en formato km+m (ej. 50+500) que se usa por radio. El IGN no publica esa cifra en ese formato,
+      así que no se puede mostrar aquí con fiabilidad. Tampoco identifica el nombre de la línea ni sustituye
+      la señalización física en vía — para el PK exacto, consulta siempre Control de Tráfico o el hito físico
+      en el terreno.</p>
     </div>
   `;
 }

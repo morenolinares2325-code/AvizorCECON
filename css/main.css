@@ -484,6 +484,8 @@ body {
 }
 .correccion-header h3 { font-size: 14px; margin: 0; flex-shrink: 0; }
 .correccion-header .search-input { flex: 1; min-width: 140px; }
+.correccion-header .corr-combo-wrap { flex: 1; min-width: 140px; }
+.correccion-header .corr-combo-wrap .search-input { width: 100%; }
 .correccion-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 
 .correccion-item {
