@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.6
+   AVIZORCECON — MAP MODULE v4.7
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -88,7 +88,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.6] Mapa iniciado');
+  console.log('[AvizorCECON v4.7] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
