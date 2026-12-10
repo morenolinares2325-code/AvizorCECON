@@ -87,7 +87,8 @@ async function callAssistantAPI(userMessage) {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/chat`, {
     method: 'POST',
     headers: {
-      'Authorization': `Bearer ${getToken()}`,
+      'apikey': SUPABASE_ANON,
+      'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({

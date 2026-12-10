@@ -6,7 +6,7 @@
 // ==========================================
 
 const COHERE_API_KEY = Deno.env.get('CLIENT_KEY'); // secret guardado en Supabase con este nombre
-const COHERE_MODEL = Deno.env.get('COHERE_MODEL') || 'command-r-plus';
+const COHERE_MODEL = Deno.env.get('COHERE_MODEL') || 'command-r-08-2024';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
