@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v4.5
+   AVIZORCECON — MAP MODULE v4.6
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -88,7 +88,7 @@ function initMap() {
 
   wireLayerToggles();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v4.5] Mapa iniciado');
+  console.log('[AvizorCECON v4.6] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -101,9 +101,17 @@ async function loadLines() {
     if (!lines.length) throw new Error('Sin líneas');
 
     lineLayer.clearLayers();
+    // Excepcion de color: la C5 de Madrid viene de la API en amarillo
+    // (#FECB00), casi igual que el ambar de Media Distancia -> se fuerza
+    // a verde para poder distinguirlas en el mapa.
+    const COLOR_OVERRIDES = [
+      { code: 'C5', clusterName: 'Madrid', color: '#2ecc71' }
+    ];
     lines.forEach(line => {
       if (!line.geometry) return;
-      const color = line.color ? ('#' + line.color.replace('#','')) : '#17a2b8';
+      const override = COLOR_OVERRIDES.find(o => o.code === line.code && o.clusterName === line.clusterName);
+      const color = override ? override.color
+        : (line.color ? ('#' + line.color.replace('#','')) : '#17a2b8');
       try {
         L.geoJSON(line.geometry, {
           pane: 'paneCercanias',
