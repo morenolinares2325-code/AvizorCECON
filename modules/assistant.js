@@ -76,10 +76,16 @@ async function sendChatMessage(presetText) {
 
 /* ---------- Llamada a la API (Supabase Edge Function) ---------- */
 async function callAssistantAPI(userMessage) {
-  // Cargar documentos de contexto de la BD
+  // Cargar TODOS los documentos de contexto (no solo los 5 ultimos) y
+  // quedarnos solo con los fragmentos que de verdad tienen que ver con
+  // la pregunta. Si en vez de esto metieramos el texto entero de cada
+  // documento en cada pregunta, cuantos mas documentos subieras mas
+  // tokens (y tiempo) gastaria cada respuesta, tuviera o no que ver con
+  // lo preguntado -- y los documentos mas antiguos ni se usarian.
   const contextDocs = await getContextDocs();
+  const relevantSnippets = getRelevantSnippets(contextDocs, userMessage);
 
-  const systemPrompt = buildSystemPrompt(contextDocs);
+  const systemPrompt = buildSystemPrompt(relevantSnippets);
 
   // La Edge Function debe estar creada en Supabase:
   // supabase/functions/chat/index.ts
@@ -139,19 +145,52 @@ INSTRUCCIONES:
 - Prioriza siempre la seguridad de personas sobre bienes materiales`;
 
   if (contextDocs.length) {
-    base += '\n\nDOCUMENTOS ADICIONALES DE CONTEXTO:\n';
+    base += '\n\nFRAGMENTOS RELEVANTES DE LOS DOCUMENTOS SUBIDOS (solo lo que tiene que ver con la pregunta del operador, no el documento entero):\n';
     contextDocs.forEach(doc => {
-      base += `\n--- ${doc.filename} ---\n${doc.content.slice(0, 2000)}\n`;
+      base += `\n--- ${doc.filename} ---\n${doc.content}\n`;
     });
   }
 
   return base;
 }
 
+/* Busca, en TODOS los documentos subidos, los fragmentos (parrafos) que
+   mejor casan por palabras clave con la pregunta del operador, y
+   devuelve como maximo unos pocos, cada uno recortado. Asi la llamada a
+   Cohere siempre lleva solo lo relevante, en vez del texto entero de
+   cada documento: con 1 documento o con 100, el coste por pregunta no
+   crece, y la respuesta no se diluye con paginas que no vienen a cuento. */
+function getRelevantSnippets(contextDocs, query, maxSnippets = 4, maxCharsPerSnippet = 900) {
+  if (!contextDocs.length) return [];
+  const qWords = normTxt(query).split(/\s+/).filter(w => w.length > 2 && !CTX_STOPWORDS.has(w));
+  if (!qWords.length) return [];
+
+  const scored = [];
+  contextDocs.forEach(doc => {
+    const paras = (doc.content || '').split(/\n\s*\n+/).map(p => p.trim()).filter(p => p.length > 25);
+    paras.forEach(p => {
+      const np = normTxt(p);
+      let score = 0;
+      qWords.forEach(w => { if (np.includes(w)) score++; });
+      if (score > 0) scored.push({ score, filename: doc.filename, text: p });
+    });
+  });
+
+  const minScore = Math.max(1, Math.ceil(qWords.length * 0.3));
+  return scored
+    .filter(s => s.score >= minScore)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, maxSnippets)
+    .map(s => ({
+      filename: s.filename,
+      content: s.text.length > maxCharsPerSnippet ? s.text.slice(0, maxCharsPerSnippet) + '…' : s.text
+    }));
+}
+
 /* ---------- Docs de contexto ---------- */
 async function getContextDocs() {
   try {
-    const res = await supaFetch('ai_context_files?select=filename,content&order=created_at.desc&limit=5');
+    const res = await supaFetch('ai_context_files?select=filename,content&order=created_at.desc&limit=200');
     return await res.json();
   } catch { return []; }
 }
