@@ -395,6 +395,122 @@ body {
 }
 .extra-fields .form-group.full { grid-column: 1 / -1; }
 
+/* ---- Combobox de busqueda (servicio / agente) ---- */
+.combo-wrap { position: relative; }
+.combo-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  z-index: 50;
+}
+.combo-item {
+  padding: 8px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+.combo-item:last-child { border-bottom: none; }
+.combo-item:hover, .combo-item.combo-active {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.combo-item .ci-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* ---- Subnav del modulo Informes ---- */
+.incidents-subnav {
+  display: flex;
+  gap: 6px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+/* ---- Vista de correccion de datos ---- */
+.correccion-view {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 20px;
+  height: 100%;
+  overflow: hidden;
+}
+.correccion-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.correccion-col-narrow { }
+.correccion-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.correccion-header h3 { font-size: 14px; margin: 0; flex-shrink: 0; }
+.correccion-header .search-input { flex: 1; min-width: 140px; }
+.correccion-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+
+.correccion-item {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+.correccion-item-title {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.correccion-item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px 10px;
+}
+.correccion-item-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-muted);
+}
+.correccion-item-grid input {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.correccion-item-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+.correccion-item-actions button {
+  font-size: 11px;
+  padding: 4px 10px;
+}
+
 input[type="text"],
 input[type="email"],
 input[type="password"],

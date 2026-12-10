@@ -1,20 +1,17 @@
 /* ==========================================
-   AVIZORCECON — INCIDENTS MODULE v2
-   Generación y gestión de informes con
-   plantilla VS: servicios reales, agentes de
-   guardia y plantillas de parte de CECON.
+   AVIZORCECON — INCIDENTS MODULE v3
+   Generación de partes con plantilla VS +
+   Corrección de datos (servicios / agentes)
+   persistida en Supabase.
    ========================================== */
 
 let incidentsLoaded = false;
 let SERVICIOS = [];
-let AGENTES = { agentes: [], empresas: {} };
+let AGENTES = [];
 let selectedServicio = null;
+let serviciosEditable = false; // true si la tabla servicios ya existe en Supabase
 
-/* ---------- Plantillas reales de parte CECON ----------
-   Cada plantilla define qué campos extra necesita y cómo
-   construye el texto, siguiendo la fraseología real de los
-   partes de servicio (descubiertos, retrasos, avisos al
-   agente de guardia, alarmas reiteradas, fallo POAS, etc.) */
+/* ---------- Plantillas reales de parte CECON ---------- */
 const TEMPLATES = {
   descubierto: {
     label: 'Descubierto de servicio',
@@ -136,7 +133,21 @@ async function initIncidents() {
   await Promise.all([loadServicios(), loadAgentes()]);
   populateTypeSelect();
   populateFilterSelect();
-  wireServicioAndAgenteInputs();
+  wireIncidentsSubnav();
+  setupCombobox({
+    inputId: 'incServicio', dropdownId: 'incServicioDropdown',
+    getItems: q => filtrarServicios(q),
+    getLabel: s => s.nombre,
+    getSub: s => [s.empresa, s.cuarto].filter(Boolean).join(' · '),
+    onSelect: s => { selectedServicio = s; renderServicioInfo(); }
+  });
+  setupCombobox({
+    inputId: 'incAgente', dropdownId: 'incAgenteDropdown',
+    getItems: q => filtrarAgentes(q),
+    getLabel: a => a.nombre,
+    getSub: a => a.tlf ? 'Tel. ' + a.tlf : '',
+    onSelect: () => {}
+  });
 
   // Set datetime default = ahora
   const dtInput = document.getElementById('incDateTime');
@@ -145,6 +156,14 @@ async function initIncidents() {
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     dtInput.value = now.toISOString().slice(0, 16);
   }
+
+  document.getElementById('incServicio')?.addEventListener('input', () => {
+    const nombre = document.getElementById('incServicio').value.trim();
+    const match = SERVICIOS.find(s => s.nombre === nombre);
+    selectedServicio = match || null;
+    renderServicioInfo();
+  });
+  document.getElementById('incDateTime')?.addEventListener('change', renderServicioInfo);
 
   document.getElementById('incType')?.addEventListener('change', renderExtraFields);
   document.getElementById('generateBtn')?.addEventListener('click', generateIncidentText);
@@ -155,11 +174,28 @@ async function initIncidents() {
   document.getElementById('incSearch')?.addEventListener('input', filterIncidents);
   document.getElementById('incFilter')?.addEventListener('change', filterIncidents);
 
+  document.getElementById('corrServicioSearch')?.addEventListener('input', renderCorreccionServicios);
+  document.getElementById('addServicioBtn')?.addEventListener('click', addServicioBlank);
+  document.getElementById('addAgenteBtn')?.addEventListener('click', addAgenteBlank);
+
   renderExtraFields();
   loadIncidentList();
 }
 
+/* ---------- Carga de datos: Supabase primero, JSON local de respaldo ---------- */
 async function loadServicios() {
+  try {
+    const r = await supaFetch('servicios?select=*&order=nombre.asc');
+    if (r.ok) {
+      let rows = await r.json();
+      serviciosEditable = true;
+      if (!rows.length) rows = await seedServiciosEnBD();
+      SERVICIOS = rows.map(rowToServicio);
+      return;
+    }
+  } catch (e) { /* tabla aun no existe: seguimos con el catalogo local */ }
+
+  serviciosEditable = false;
   try {
     const r = await fetch('assets/data/servicios.json', { cache: 'no-store' });
     SERVICIOS = await r.json();
@@ -167,20 +203,61 @@ async function loadServicios() {
     console.warn('[Informes] No se pudo cargar servicios.json:', e.message);
     SERVICIOS = [];
   }
-  const dl = document.getElementById('serviciosList');
-  if (dl) dl.innerHTML = SERVICIOS.map(s => `<option value="${esc(s.nombre)}">`).join('');
+}
+
+async function seedServiciosEnBD() {
+  try {
+    const r = await fetch('assets/data/servicios.json', { cache: 'no-store' });
+    const seed = await r.json();
+    const payload = seed.map(s => ({
+      nombre: s.nombre, componente1: s.componente1, componente2: s.componente2,
+      tel1: s.tel1, tel2: s.tel2, horario_lv: s.horarioLV, horario_sdf: s.horarioSDF,
+      cuarto: s.cuarto, empresa: s.empresa, vigilantes: s.vigilantes
+    }));
+    const ins = await supaFetch('servicios', { method: 'POST', body: JSON.stringify(payload) });
+    if (ins.ok) return await ins.json();
+  } catch (e) { console.warn('[Informes] No se pudo sembrar servicios en la BD:', e.message); }
+  return [];
+}
+
+function rowToServicio(r) {
+  return {
+    id: r.id, nombre: r.nombre, componente1: r.componente1 || '', componente2: r.componente2 || '',
+    tel1: r.tel1 || '', tel2: r.tel2 || '', horarioLV: r.horario_lv || '', horarioSDF: r.horario_sdf || '',
+    cuarto: r.cuarto || '', empresa: r.empresa || '', vigilantes: r.vigilantes || ''
+  };
 }
 
 async function loadAgentes() {
   try {
+    const r = await supaFetch('agentes_guardia?select=*&order=nombre.asc');
+    if (r.ok) {
+      let rows = await r.json();
+      if (!rows.length) rows = await seedAgentesEnBD();
+      AGENTES = rows.map(a => ({ id: a.id, nombre: a.nombre, tlf: a.tlf || '' }));
+      return;
+    }
+  } catch (e) { /* tabla aun no existe */ }
+
+  try {
     const r = await fetch('assets/data/agentes-guardia.json', { cache: 'no-store' });
-    AGENTES = await r.json();
+    const data = await r.json();
+    AGENTES = (data.agentes || []);
   } catch (e) {
     console.warn('[Informes] No se pudo cargar agentes-guardia.json:', e.message);
-    AGENTES = { agentes: [], empresas: {} };
+    AGENTES = [];
   }
-  const dl = document.getElementById('agentesList');
-  if (dl) dl.innerHTML = (AGENTES.agentes || []).map(a => `<option value="${esc(a.nombre)}">`).join('');
+}
+
+async function seedAgentesEnBD() {
+  try {
+    const r = await fetch('assets/data/agentes-guardia.json', { cache: 'no-store' });
+    const data = await r.json();
+    const payload = (data.agentes || []).map(a => ({ nombre: a.nombre, tlf: a.tlf }));
+    const ins = await supaFetch('agentes_guardia', { method: 'POST', body: JSON.stringify(payload) });
+    if (ins.ok) return await ins.json();
+  } catch (e) { console.warn('[Informes] No se pudo sembrar agentes en la BD:', e.message); }
+  return [];
 }
 
 function populateTypeSelect() {
@@ -197,22 +274,51 @@ function populateFilterSelect() {
     Object.entries(TEMPLATES).map(([key, t]) => `<option value="${key}">${esc(t.label)}</option>`).join('');
 }
 
-/* ---------- Servicio y agente: autocompletar info ---------- */
+/* ---------- Combobox generico de busqueda en vivo ---------- */
+function setupCombobox({ inputId, dropdownId, getItems, getLabel, getSub, onSelect }) {
+  const input = document.getElementById(inputId);
+  const dropdown = document.getElementById(dropdownId);
+  if (!input || !dropdown) return;
+
+  function render(q) {
+    const items = getItems(q);
+    if (!items.length) { dropdown.style.display = 'none'; dropdown.innerHTML = ''; return; }
+    dropdown.innerHTML = items.map((it, i) => `
+      <div class="combo-item" data-idx="${i}">${esc(getLabel(it))}${getSub && getSub(it) ? `<span class="ci-sub">${esc(getSub(it))}</span>` : ''}</div>
+    `).join('');
+    dropdown.style.display = 'block';
+    [...dropdown.querySelectorAll('.combo-item')].forEach((el, i) => {
+      el.addEventListener('mousedown', ev => {
+        ev.preventDefault();
+        input.value = getLabel(items[i]);
+        dropdown.style.display = 'none';
+        onSelect(items[i]);
+      });
+    });
+  }
+
+  input.addEventListener('input', () => render(input.value.trim()));
+  input.addEventListener('focus', () => render(input.value.trim()));
+  input.addEventListener('blur', () => setTimeout(() => { dropdown.style.display = 'none'; }, 150));
+}
+
+function filtrarServicios(q) {
+  if (!q) return SERVICIOS.slice(0, 10);
+  const nq = normTxt(q);
+  return SERVICIOS.filter(s => normTxt(s.nombre).includes(nq)).slice(0, 20);
+}
+
+function filtrarAgentes(q) {
+  if (!q) return AGENTES.slice(0, 10);
+  const nq = normTxt(q);
+  return AGENTES.filter(a => normTxt(a.nombre).includes(nq)).slice(0, 20);
+}
+
+/* ---------- Servicio seleccionado: autocompletar info ---------- */
 function esHorarioLaborable(dt) {
   const d = dt ? new Date(dt) : new Date();
-  const dia = d.getDay(); // 0=domingo...6=sabado
+  const dia = d.getDay();
   return dia >= 1 && dia <= 5;
-}
-
-function wireServicioAndAgenteInputs() {
-  document.getElementById('incServicio')?.addEventListener('input', onServicioChange);
-  document.getElementById('incDateTime')?.addEventListener('change', onServicioChange);
-}
-
-function onServicioChange() {
-  const nombre = document.getElementById('incServicio')?.value.trim();
-  selectedServicio = SERVICIOS.find(s => s.nombre === nombre) || null;
-  renderServicioInfo();
 }
 
 function renderServicioInfo() {
@@ -233,10 +339,10 @@ function renderServicioInfo() {
     ['Tel. 1', selectedServicio.tel1],
     ['Tel. 2', selectedServicio.tel2],
     ['Vigilantes', selectedServicio.vigilantes]
-  ].filter(([,v]) => v);
+  ].filter(([, v]) => v);
 
   box.style.display = 'grid';
-  box.innerHTML = items.map(([l,v]) => `
+  box.innerHTML = items.map(([l, v]) => `
     <div class="si-item"><span class="si-label">${esc(l)}</span><span class="si-value">${esc(v)}</span></div>
   `).join('');
 }
@@ -264,9 +370,10 @@ function renderExtraFields() {
       </div>`;
     }
     if (f.type === 'servicio') {
-      return `<div class="form-group${fullClass}">
+      return `<div class="form-group${fullClass} combo-wrap">
         <label>${esc(f.label)}</label>
-        <input type="text" id="ef_${f.id}" list="serviciosList">
+        <input type="text" id="ef_${f.id}" autocomplete="off">
+        <div id="ef_${f.id}_dd" class="combo-dropdown"></div>
       </div>`;
     }
     if (f.type === 'checkbox') {
@@ -291,6 +398,17 @@ function renderExtraFields() {
       <input type="text" id="ef_${f.id}">
     </div>`;
   }).join('');
+
+  // Enganchar combobox a los campos de tipo "servicio" recien creados
+  tpl.fields.filter(f => f.type === 'servicio').forEach(f => {
+    setupCombobox({
+      inputId: `ef_${f.id}`, dropdownId: `ef_${f.id}_dd`,
+      getItems: q => filtrarServicios(q),
+      getLabel: s => s.nombre,
+      getSub: s => [s.empresa, s.cuarto].filter(Boolean).join(' · '),
+      onSelect: () => {}
+    });
+  });
 }
 
 function readExtraFields(type) {
@@ -318,7 +436,7 @@ function buildContext(type) {
         : `Se comunica al Agente de guardia, ${agenteNombre}.`)
     : '';
 
-  const ctx = {
+  return {
     servicioFull: selectedServicio ? selectedServicio.nombre : '(servicio)',
     empresa: selectedServicio ? selectedServicio.empresa : '',
     cuarto: selectedServicio ? selectedServicio.cuarto : '',
@@ -328,7 +446,6 @@ function buildContext(type) {
     agenteLine,
     ...readExtraFields(type)
   };
-  return ctx;
 }
 
 function generateIncidentText() {
@@ -349,9 +466,7 @@ function generateIncidentText() {
   if (extra) cuerpo += `\n\nObservaciones: ${extra}`;
 
   const fecha = new Date(dt);
-  const fechaStr = fecha.toLocaleDateString('es-ES', {
-    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-  });
+  const fechaStr = fecha.toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   const horaStr = fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 
   const texto = `INFORME DE INCIDENCIA — CECON · RENFE
@@ -368,7 +483,7 @@ Informe generado por AvizorCECON — ${new Date().toLocaleString('es-ES')}`;
   if (textarea) textarea.value = texto;
 }
 
-/* ---------- Guardar ---------- */
+/* ---------- Guardar / listar informes (sin cambios de fondo) ---------- */
 async function saveIncident() {
   const guard = document.getElementById('incGuard')?.value.trim();
   const dt    = document.getElementById('incDateTime')?.value;
@@ -388,8 +503,7 @@ async function saveIncident() {
       body: JSON.stringify({
         guard_name: guard,
         incident_dt: new Date(dt).toISOString(),
-        type,
-        post,
+        type, post,
         description: desc,
         generated_text: gen,
         created_by: currentProfile?.user_id,
@@ -404,14 +518,12 @@ async function saveIncident() {
   }
 }
 
-/* ---------- Copiar ---------- */
 function copyIncidentText() {
   const text = document.getElementById('incGenerated')?.value;
   if (!text) { showToast('Genera el texto primero', 'error'); return; }
   navigator.clipboard.writeText(text).then(() => showToast('Texto copiado'));
 }
 
-/* ---------- Resetear formulario ---------- */
 function resetForm() {
   ['incGuard','incServicio','incAgente','incDescription','incGenerated'].forEach(id => {
     const el = document.getElementById(id);
@@ -430,14 +542,12 @@ function resetForm() {
   }
 }
 
-/* ---------- Listar informes ---------- */
 let allIncidents = [];
 
 async function loadIncidentList() {
   const list = document.getElementById('incidentList');
   if (!list) return;
   list.innerHTML = '<p class="empty-state">Cargando...</p>';
-
   try {
     const res = await supaFetch('incidents?select=*&order=created_at.desc&limit=100');
     allIncidents = await res.json();
@@ -450,12 +560,7 @@ async function loadIncidentList() {
 function renderIncidentList(items) {
   const list = document.getElementById('incidentList');
   if (!list) return;
-
-  if (!items.length) {
-    list.innerHTML = '<p class="empty-state">No hay informes guardados.</p>';
-    return;
-  }
-
+  if (!items.length) { list.innerHTML = '<p class="empty-state">No hay informes guardados.</p>'; return; }
   list.innerHTML = items.map(inc => `
     <div class="incident-item">
       <div class="incident-item-header">
@@ -494,7 +599,8 @@ function expandIncident(id) {
   document.getElementById('incGenerated').value = inc.generated_text;
   document.getElementById('incGuard').value = inc.guard_name || '';
   document.getElementById('incServicio').value = inc.post || '';
-  onServicioChange();
+  selectedServicio = SERVICIOS.find(s => s.nombre === inc.post) || null;
+  renderServicioInfo();
   document.getElementById('incDescription').value = inc.description || '';
   document.getElementById('incType').value = inc.type || '';
   renderExtraFields();
@@ -508,13 +614,199 @@ async function deleteIncident(id) {
 
 function formatDate(iso) {
   if (!iso) return '-';
-  return new Date(iso).toLocaleString('es-ES', {
-    day:'2-digit', month:'2-digit', year:'numeric',
-    hour:'2-digit', minute:'2-digit'
-  });
+  return new Date(iso).toLocaleString('es-ES', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
 }
 
 function esc(str) {
-  return String(str || '').replace(/[&<>"']/g, c =>
-    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  return String(str || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+/* ========================================================
+   CORRECCIÓN DE DATOS — editar/añadir servicios y agentes
+   ======================================================== */
+function wireIncidentsSubnav() {
+  document.querySelectorAll('.incidents-subnav .source-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.incidents-subnav .source-tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const view = btn.dataset.incview;
+      const vGenerar = document.getElementById('incidentsGenerarView');
+      const vCorreccion = document.getElementById('incidentsCorreccionView');
+      const nuevoBtn = document.getElementById('newIncidentBtn');
+      if (vGenerar) vGenerar.style.display = view === 'generar' ? '' : 'none';
+      if (vCorreccion) vCorreccion.style.display = view === 'correccion' ? '' : 'none';
+      if (nuevoBtn) nuevoBtn.style.display = view === 'generar' ? '' : 'none';
+      if (view === 'correccion') { renderCorreccionServicios(); renderCorreccionAgentes(); }
+    });
+  });
+}
+
+function renderCorreccionServicios() {
+  const list = document.getElementById('correccionServiciosList');
+  const countEl = document.getElementById('corrServiciosCount');
+  if (!list) return;
+  const q = document.getElementById('corrServicioSearch')?.value.trim() || '';
+  const items = q ? filtrarServicios(q).concat(SERVICIOS.filter(s => normTxt(s.nombre).includes(normTxt(q))).slice(20, 60)) : SERVICIOS.slice(0, 60);
+  if (countEl) countEl.textContent = SERVICIOS.length;
+
+  if (!serviciosEditable) {
+    list.innerHTML = `<p class="empty-state">La tabla de servicios aún no existe en la base de datos. Ejecuta el script SQL que te he pasado y recarga la página para poder editar aquí.</p>`;
+    return;
+  }
+
+  if (!items.length) { list.innerHTML = '<p class="empty-state">Sin resultados.</p>'; return; }
+
+  list.innerHTML = items.map(s => servicioCardHtml(s)).join('');
+  items.forEach(s => {
+    document.getElementById(`guardarServicio_${s.id}`)?.addEventListener('click', () => guardarServicio(s.id));
+    document.getElementById(`borrarServicio_${s.id}`)?.addEventListener('click', () => borrarServicio(s.id));
+  });
+}
+
+function servicioCardHtml(s) {
+  const fields = [
+    ['nombre','Nombre'], ['empresa','Empresa'], ['cuarto','Cuarto/Estación'],
+    ['horarioLV','Horario L-V'], ['horarioSDF','Horario S-D-F'],
+    ['componente1','Componente 1'], ['componente2','Componente 2'],
+    ['tel1','Tel. 1'], ['tel2','Tel. 2'], ['vigilantes','Vigilantes']
+  ];
+  return `<div class="correccion-item" data-id="${s.id}">
+    <div class="correccion-item-title">${esc(s.nombre)}</div>
+    <div class="correccion-item-grid">
+      ${fields.map(([k,l]) => `<label>${esc(l)}<input type="text" id="cf_${s.id}_${k}" value="${esc(s[k]||'')}"></label>`).join('')}
+    </div>
+    <div class="correccion-item-actions">
+      <button class="btn-secondary" id="borrarServicio_${s.id}">Eliminar</button>
+      <button class="btn-primary" id="guardarServicio_${s.id}">Guardar cambios</button>
+    </div>
+  </div>`;
+}
+
+async function guardarServicio(id) {
+  const fields = ['nombre','empresa','cuarto','horarioLV','horarioSDF','componente1','componente2','tel1','tel2','vigilantes'];
+  const vals = {};
+  fields.forEach(k => { vals[k] = document.getElementById(`cf_${id}_${k}`)?.value.trim() || ''; });
+
+  const payload = {
+    nombre: vals.nombre, empresa: vals.empresa, cuarto: vals.cuarto,
+    horario_lv: vals.horarioLV, horario_sdf: vals.horarioSDF,
+    componente1: vals.componente1, componente2: vals.componente2,
+    tel1: vals.tel1, tel2: vals.tel2, vigilantes: vals.vigilantes,
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    const r = await supaFetch(`servicios?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    const idx = SERVICIOS.findIndex(s => s.id === id);
+    if (idx >= 0 && rows[0]) SERVICIOS[idx] = rowToServicio(rows[0]);
+    showToast('Servicio guardado');
+  } catch (e) {
+    showToast('Error al guardar servicio: ' + e.message, 'error');
+  }
+}
+
+async function borrarServicio(id) {
+  if (!confirm('¿Eliminar este servicio del catálogo?')) return;
+  try {
+    const r = await supaFetch(`servicios?id=eq.${id}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    SERVICIOS = SERVICIOS.filter(s => s.id !== id);
+    renderCorreccionServicios();
+    showToast('Servicio eliminado');
+  } catch (e) {
+    showToast('Error al eliminar: ' + e.message, 'error');
+  }
+}
+
+async function addServicioBlank() {
+  if (!serviciosEditable) { showToast('Primero ejecuta el script SQL y recarga la página', 'error'); return; }
+  const nombre = prompt('Nombre / indicativo del nuevo servicio (ej: M-NUEVO-CUT-M):');
+  if (!nombre || !nombre.trim()) return;
+  try {
+    const r = await supaFetch('servicios', { method: 'POST', body: JSON.stringify([{ nombre: nombre.trim() }]) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    SERVICIOS.unshift(rowToServicio(rows[0]));
+    document.getElementById('corrServicioSearch').value = '';
+    renderCorreccionServicios();
+    showToast('Servicio añadido — rellena sus datos y guarda');
+  } catch (e) {
+    showToast('Error al añadir servicio: ' + e.message, 'error');
+  }
+}
+
+function renderCorreccionAgentes() {
+  const list = document.getElementById('correccionAgentesList');
+  const countEl = document.getElementById('corrAgentesCount');
+  if (!list) return;
+  if (countEl) countEl.textContent = AGENTES.length;
+
+  if (!serviciosEditable) {
+    list.innerHTML = `<p class="empty-state">Ejecuta el script SQL para poder editar los agentes aquí.</p>`;
+    return;
+  }
+  if (!AGENTES.length) { list.innerHTML = '<p class="empty-state">Sin agentes.</p>'; return; }
+
+  list.innerHTML = AGENTES.map(a => `
+    <div class="correccion-item" data-id="${a.id}">
+      <div class="correccion-item-grid">
+        <label>Nombre<input type="text" id="af_${a.id}_nombre" value="${esc(a.nombre)}"></label>
+        <label>Teléfono<input type="text" id="af_${a.id}_tlf" value="${esc(a.tlf)}"></label>
+      </div>
+      <div class="correccion-item-actions">
+        <button class="btn-secondary" id="borrarAgente_${a.id}">Eliminar</button>
+        <button class="btn-primary" id="guardarAgente_${a.id}">Guardar</button>
+      </div>
+    </div>
+  `).join('');
+
+  AGENTES.forEach(a => {
+    document.getElementById(`guardarAgente_${a.id}`)?.addEventListener('click', () => guardarAgente(a.id));
+    document.getElementById(`borrarAgente_${a.id}`)?.addEventListener('click', () => borrarAgente(a.id));
+  });
+}
+
+async function guardarAgente(id) {
+  const nombre = document.getElementById(`af_${id}_nombre`)?.value.trim();
+  const tlf = document.getElementById(`af_${id}_tlf`)?.value.trim();
+  try {
+    const r = await supaFetch(`agentes_guardia?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ nombre, tlf, updated_at: new Date().toISOString() }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const idx = AGENTES.findIndex(a => a.id === id);
+    if (idx >= 0) { AGENTES[idx].nombre = nombre; AGENTES[idx].tlf = tlf; }
+    showToast('Agente guardado');
+  } catch (e) {
+    showToast('Error al guardar agente: ' + e.message, 'error');
+  }
+}
+
+async function borrarAgente(id) {
+  if (!confirm('¿Eliminar este agente de guardia?')) return;
+  try {
+    const r = await supaFetch(`agentes_guardia?id=eq.${id}`, { method: 'DELETE' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    AGENTES = AGENTES.filter(a => a.id !== id);
+    renderCorreccionAgentes();
+    showToast('Agente eliminado');
+  } catch (e) {
+    showToast('Error al eliminar: ' + e.message, 'error');
+  }
+}
+
+async function addAgenteBlank() {
+  if (!serviciosEditable) { showToast('Primero ejecuta el script SQL y recarga la página', 'error'); return; }
+  const nombre = prompt('Nombre del nuevo agente de guardia (ej: Sr./Sra. Apellido):');
+  if (!nombre || !nombre.trim()) return;
+  try {
+    const r = await supaFetch('agentes_guardia', { method: 'POST', body: JSON.stringify([{ nombre: nombre.trim() }]) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    AGENTES.unshift({ id: rows[0].id, nombre: rows[0].nombre, tlf: rows[0].tlf || '' });
+    renderCorreccionAgentes();
+    showToast('Agente añadido — rellena su teléfono y guarda');
+  } catch (e) {
+    showToast('Error al añadir agente: ' + e.message, 'error');
+  }
 }
