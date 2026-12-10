@@ -508,6 +508,17 @@ function readExtraFields(type) {
   return vals;
 }
 
+/* Quita unos paréntesis que ya envuelvan el horario completo, p.ej. si al
+   rellenar el servicio alguien escribió "(06:30-14:30)" en vez de
+   "06:30-14:30": las plantillas ya ponen sus propios paréntesis alrededor,
+   y sin esto salía "((06:30-14:30))" duplicado en el texto generado. */
+function stripOuterParens(s) {
+  if (!s) return s;
+  const t = s.trim();
+  if (t.startsWith('(') && t.endsWith(')')) return t.slice(1, -1).trim();
+  return t;
+}
+
 /* ---------- Generar texto ---------- */
 function buildContext(type) {
   const laborable = esHorarioLaborable();
@@ -524,7 +535,7 @@ function buildContext(type) {
     servicioFull: selectedServicio ? selectedServicio.nombre : '(servicio)',
     empresa: selectedServicio ? selectedServicio.empresa : '',
     cuarto: selectedServicio ? selectedServicio.cuarto : '',
-    horario: selectedServicio ? (laborable ? selectedServicio.horarioLV : selectedServicio.horarioSDF) || '' : '',
+    horario: selectedServicio ? stripOuterParens((laborable ? selectedServicio.horarioLV : selectedServicio.horarioSDF) || '') : '',
     vigilantes: selectedServicio ? selectedServicio.vigilantes : '',
     agenteGuardia: agenteNombre,
     agenteLine,

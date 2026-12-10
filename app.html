@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v6.13</span>
+          <span class="logo-version">v6.14</span>
         </div>
       </div>
     </div>
@@ -329,11 +329,12 @@
           </div>
         </div>
 
-        <div class="incidents-subnav">
-          <button class="source-tab-btn active" data-incview="generar">📝 Generar informe</button>
-          <button class="source-tab-btn" data-incview="correccion">🛠 Corrección de datos</button>
-        </div>
-
+        <!-- La pestaña "Corrección de datos" se ha quitado de la vista de usuario
+             a petición propia: para añadir o cambiar servicios/agentes de guardia
+             en el futuro, se pide directamente aquí en el chat en vez de editarlo
+             desde la web. El panel y su código siguen existiendo (ver
+             #incidentsCorreccionView e incidents.js) para poder reactivarlo o usarlo
+             puntualmente si hiciera falta. -->
         <div class="incidents-layout" id="incidentsGenerarView">
           <!-- Form -->
           <div class="incident-form-panel" id="incidentFormPanel">
@@ -753,7 +754,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261210F"></script>
+  <script src="modules/map.js?v=20261210G"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
