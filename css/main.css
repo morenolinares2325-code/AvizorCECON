@@ -1278,12 +1278,12 @@ select option { background: var(--bg-elevated); }
   line-height: 1.2;
 }
 .logo-name {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--text-primary);
 }
 .logo-sub {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--accent);
   letter-spacing: 0.3px;
@@ -1934,7 +1934,8 @@ select option { background: var(--bg-elevated); }
   height: 38px;
   width: auto;
   border-radius: 4px;
-  /* Fondo oscuro propio del logo, encaja bien */
+  background: #faf8f2; /* blanco marfil para que el logo se vea mejor */
+  padding: 3px 7px;
 }
 
 .header-logo-interior {
