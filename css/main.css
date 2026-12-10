@@ -662,8 +662,8 @@ select option { background: var(--bg-elevated); }
 }
 .event-btn.selected .eb-label { color: var(--text-primary); }
 
-/* ---- Buscador del mapa (pestañas tren / estación / PK) y tablón salidas/llegadas ---- */
-.search-tabs, .board-mode-tabs {
+/* ---- Buscador del mapa (pestañas tren / estación) ---- */
+.search-tabs {
   display: flex;
   gap: 6px;
   margin: 8px 0;
@@ -682,33 +682,6 @@ select option { background: var(--bg-elevated); }
   background: var(--accent-muted);
   border-color: var(--accent);
   color: var(--text-primary);
-}
-.station-board-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  max-height: 280px;
-  overflow-y: auto;
-}
-.board-item {
-  padding: 8px;
-  background: var(--bg-hover);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--radius);
-  font-size: 12px;
-}
-.board-item-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-.board-item-sub {
-  color: var(--text-muted);
-  font-size: 11px;
 }
 
 .search-input {
@@ -2079,6 +2052,26 @@ select option { background: var(--bg-elevated); }
   letter-spacing: 0.4px;
   color: var(--text-muted);
   margin: 6px 0 4px;
+}
+.station-popup-modes {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+.station-mode-btn {
+  flex: 1;
+  padding: 3px 2px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.station-mode-btn.active {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--text-primary);
 }
 .station-train-row {
   display: flex;

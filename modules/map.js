@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.12
+   AVIZORCECON — MAP MODULE v6.13
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -30,8 +30,6 @@ let placingInstalacion = false;
 let pendingInstalacionLatLng = null;
 let STATIONS = [];
 const STATION_MARKERS = new Map(); // code -> marker Leaflet
-let currentBoardMode = 'salidas';
-let currentBoardStation = null;
 
 const SPAIN = { minLat:35.5, maxLat:43.9, minLng:-9.5, maxLng:4.4 };
 const CANARIAS = { minLat:27.4, maxLat:29.6, minLng:-18.3, maxLng:-13.2 };
@@ -117,12 +115,11 @@ function initMap() {
   wireEventButtons();
   wireInstalacionesUI();
   wireMapSearch();
-  wireStationBoard();
   map.on('moveend zoomend', schedulePKReload);
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.12] Mapa iniciado');
+  console.log('[AvizorCECON v6.13] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -240,7 +237,6 @@ async function loadStations() {
       marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
       STATION_MARKERS.set(s.code, marker);
     });
-    populateStationBoardSelect();
     console.log('[Estaciones] OK —', stations.length, 'estaciones cargadas');
   } catch(e) {
     console.warn('[Estaciones] Error:', e.message);
@@ -281,6 +277,8 @@ function updateTrains(trains) {
     // (El trazado de Larga Distancia ya no se dibuja tren a tren: se usa la
     // red fija de Alta Velocidad / Media Distancia cargada en loadStaticNetwork)
 
+    const sig = trainSignature(t);
+
     let st = trainStates.get(id);
     if (!st) {
       // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
@@ -288,7 +286,7 @@ function updateTrains(trains) {
       marker.bindPopup(buildPopup(t), { maxWidth:270, autoPan:false });
       marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
       marker.addTo(trainLayer);
-      trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t });
+      trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig });
     } else {
       const curPos = st.marker.getLatLng();
       st.from = [curPos.lat, curPos.lng];
@@ -296,9 +294,17 @@ function updateTrains(trains) {
       st.t0 = now;
       st.dur = FLEET_INTERVAL;
       st.data = t;
-      st.marker.setIcon(mkIcon(t));
-      st.marker.setPopupContent(buildPopup(t));
-      st.marker.setTooltipContent(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`);
+      // Solo se regenera el icono/popup/tooltip si algo que se muestra
+      // realmente ha cambiado desde el último refresco (20s). Repetir estas
+      // llamadas sin cambios reales en cada ciclo era lo que provocaba el
+      // "parpadeo" de los paneles: Leaflet sustituye todo el contenido del
+      // popup/tooltip aunque el texto sea idéntico.
+      if (sig !== st.sig) {
+        st.marker.setIcon(mkIcon(t));
+        st.marker.setPopupContent(buildPopup(t));
+        st.marker.setTooltipContent(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`);
+        st.sig = sig;
+      }
     }
   });
 
@@ -408,6 +414,22 @@ function trainSvgInner(family, acc){
     <rect x="17" y="20.5" width="12" height="2" fill="${acc}"/>
     <circle cx="19" cy="23.5" r="1.2" fill="#fef08a"/>
     <circle cx="27" cy="23.5" r="1.2" fill="#fef08a"/>`;
+}
+
+/* Clave resumida con todo lo que puede cambiar visualmente en el icono,
+   popup o tooltip de un tren. Si no cambia de un refresco (20s) a otro,
+   no tocamos el DOM del marcador: esto es lo que evitaba el "parpadeo"
+   de los paneles al reconstruir popup/tooltip aunque el contenido fuera
+   exactamente el mismo. */
+function trainSignature(t){
+  const bearing = (t.snapped && typeof t.snapped.bearing === 'number') ? Math.round(t.snapped.bearing) : '';
+  return [
+    t.productCategory, t.productName, t.trainCode,
+    t.originName || t.originCode, t.destinationName || t.destinationCode,
+    t.nextStationName || t.nextStationCode, t.nextStationArrival,
+    t.delayMinutes, typeof t.speedKmh === 'number' ? Math.round(t.speedKmh) : '',
+    bearing
+  ].join('|');
 }
 
 function mkIcon(t){
@@ -765,6 +787,16 @@ function toggleLayer2(name, visible){
   if (name === 'instalaciones' && visible) scheduleInstalacionesOSMReload();
 }
 
+/* Activa (si hace falta) el checkbox+capa de una seccion de la barra lateral.
+   Se usa para que, al elegir un icono de evento o empezar a añadir una
+   instalacion, el marcador quede visible de inmediato en vez de crearse
+   en una capa que el usuario aun no ha activado a mano. */
+function ensureLayerVisible(checkboxId, name){
+  const el = document.getElementById(checkboxId);
+  if (el && !el.checked) el.checked = true;
+  toggleLayer2(name, true);
+}
+
 /* ========== TRAZADO REAL DE LARGA DISTANCIA ========== */
 /* Cola secuencial con pequeña pausa entre peticiones, para no saturar la API */
 async function runRouteQueue(){
@@ -862,17 +894,19 @@ function buildPKPopup(f) {
   const c = f.geometry && f.geometry.coordinates || [];
   const lat = typeof c[1] === 'number' ? c[1].toFixed(5) : '?';
   const lon = typeof c[0] === 'number' ? c[0].toFixed(5) : '?';
+  const numero = p.numero != null ? p.numero : null;
+  const kLabel = numero != null ? `K.${numero}` : '?';
   return `
     <div class="pk-popup">
       <h4>📍 Hito kilométrico (IGN)</h4>
-      <div class="pk-popup-row"><span>Nº de hito (ref. IGN)</span><strong>${esc(p.numero != null ? p.numero : '?')}</strong></div>
+      <div class="pk-popup-row"><span>PK (formato Iberpix)</span><strong>${esc(kLabel)}</strong></div>
       <div class="pk-popup-row"><span>Tramo (ref.)</span><strong>${esc(p.localid_tramo || '-')}</strong></div>
       <div class="pk-popup-row"><span>Coordenadas</span><strong>${lat}, ${lon}</strong></div>
-      <p class="hint">Este número es el identificador interno del hito en la capa pública del IGN, no el PK
-      oficial en formato km+m (ej. 50+500) que se usa por radio. El IGN no publica esa cifra en ese formato,
-      así que no se puede mostrar aquí con fiabilidad. Tampoco identifica el nombre de la línea ni sustituye
-      la señalización física en vía — para el PK exacto, consulta siempre Control de Tráfico o el hito físico
-      en el terreno.</p>
+      <p class="hint">"${esc(kLabel)}" es el mismo número con el que el IGN etiqueta este hito en su visor
+      Iberpix (K. + el identificador interno del punto), no el PK oficial en formato km+m (ej. 50+500) que se
+      usa por radio. El IGN no publica esa cifra en ese formato, así que no se puede mostrar aquí con fiabilidad.
+      Tampoco identifica el nombre de la línea ni sustituye la señalización física en vía — para el PK exacto,
+      consulta siempre Control de Tráfico o el hito físico en el terreno.</p>
     </div>
   `;
 }
@@ -887,6 +921,8 @@ function buildStationPopup(s) {
   else if (s.hasLongDistance) tipo = 'Larga/Media Distancia';
   else if (s.isCommuter) tipo = 'Cercanías';
 
+  const mode = stationPopupModes.get(s.code) || 'todos';
+
   const rows = [];
   trainStates.forEach(st => {
     const t = st.data;
@@ -896,6 +932,10 @@ function buildStationPopup(s) {
     const isNext = t.nextStationCode == s.code;
     const isPrev = t.previousStationCode == s.code;
     if (!isOrigin && !isDest && !isNext && !isPrev) return;
+    const esSalida = isOrigin || isPrev;
+    const esLlegada = isNext || isDest;
+    if (mode === 'salidas' && !esSalida) return;
+    if (mode === 'llegadas' && !esLlegada) return;
 
     let estado;
     if (isNext) {
@@ -924,7 +964,9 @@ function buildStationPopup(s) {
           <span class="str-estado">${esc(r.estado)}${r.retraso > 0 ? ` · +${r.retraso} min` : ''}</span>
         </div>
       `).join('')
-    : '<p class="hint">Sin circulaciones en vivo detectadas ahora mismo en esta estación.</p>';
+    : `<p class="hint">Sin ${mode === 'todos' ? 'circulaciones' : mode} en vivo detectadas ahora mismo en esta estación.</p>`;
+
+  const modeBtn = (val, label) => `<button class="station-mode-btn${mode === val ? ' active' : ''}" onclick="setStationPopupMode('${esc(s.code)}','${val}')">${label}</button>`;
 
   return `
     <div class="station-popup">
@@ -932,10 +974,14 @@ function buildStationPopup(s) {
       ${dir ? `<div class="station-popup-addr">${esc(dir)}</div>` : ''}
       ${tipo ? `<div class="station-popup-meta">${esc(tipo)}</div>` : ''}
       <div class="station-popup-trains">
-        <h5>Circulaciones en vivo</h5>
+        <div class="station-popup-modes">
+          ${modeBtn('todos', 'Todos')}
+          ${modeBtn('salidas', 'Salidas')}
+          ${modeBtn('llegadas', 'Llegadas')}
+        </div>
         ${rowsHtml}
       </div>
-      <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día.</p>
+      <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día. Vía/andén: no disponible en la fuente de datos.</p>
     </div>
   `;
 }
@@ -973,6 +1019,7 @@ function wireEventButtons(){
         document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
         selectedEventType = type;
         btn.classList.add('selected');
+        ensureLayerVisible('layerIncidents', 'incidents');
       }
       const hint = document.getElementById('eventHint');
       if (hint) hint.textContent = selectedEventType
@@ -1094,6 +1141,7 @@ function wireInstalacionesUI(){
     placingInstalacion = true;
     selectedEventType = null;
     document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+    ensureLayerVisible('layerInstalaciones', 'instalaciones');
     showStatus('Pulsa en el mapa donde está la instalación', 'info');
   });
   document.getElementById('closeInstalacionModal')?.addEventListener('click', closeInstalacionModal);
@@ -1134,7 +1182,11 @@ async function guardarInstalacion(){
 }
 
 /* ==========================================
-   BUSCADOR DEL MAPA: tren / estación / PK
+   BUSCADOR DEL MAPA: tren / estación
+   (la opcion de busqueda por PK se quito a peticion del usuario: no
+   hay fuente publica que relacione un nº de PK exacto con su
+   ubicacion, asi que solo llevaba a confusion; la capa de hitos del
+   IGN sigue disponible desde su propio checkbox en la barra lateral)
    ========================================== */
 function wireMapSearch(){
   document.querySelectorAll('.search-tab-btn[data-stab]').forEach(btn => {
@@ -1142,7 +1194,7 @@ function wireMapSearch(){
       document.querySelectorAll('.search-tab-btn[data-stab]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.dataset.stab;
-      const panes = { tren:'searchPaneTren', estacion:'searchPaneEstacion', pk:'searchPanePK' };
+      const panes = { tren:'searchPaneTren', estacion:'searchPaneEstacion' };
       Object.entries(panes).forEach(([k, id]) => {
         const el = document.getElementById(id);
         if (el) el.style.display = k === tab ? '' : 'none';
@@ -1153,8 +1205,6 @@ function wireMapSearch(){
   document.getElementById('searchTren')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchTrenByNumber(); });
   document.getElementById('searchEstacionBtn')?.addEventListener('click', searchEstacionByName);
   document.getElementById('searchEstacion')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchEstacionByName(); });
-  document.getElementById('searchPKBtn')?.addEventListener('click', searchPKReference);
-  document.getElementById('searchPK')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchPKReference(); });
 }
 
 function searchTrenByNumber(){
@@ -1181,100 +1231,23 @@ function searchEstacionByName(){
   if (marker) marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup();
 }
 
-function searchPKReference(){
-  const raw = document.getElementById('searchPK')?.value.trim() || '';
-  if (!raw) return;
-  const coordMatch = raw.match(/^(-?\d+(\.\d+)?)[,\s]+(-?\d+(\.\d+)?)$/);
-  let center = null;
-  if (coordMatch) {
-    center = [parseFloat(coordMatch[1]), parseFloat(coordMatch[3])];
-  } else {
-    const s = STATIONS.find(st => normTxt(st.name || '').includes(normTxt(raw)));
-    if (s) center = [s.latitude, s.longitude];
-  }
-  if (!center) { showStatus('No se encuentra esa referencia (estación o lat,lon)', 'warn'); return; }
-  map.setView(center, 15);
-  const cb = document.getElementById('layerPK');
-  if (cb && !cb.checked) { cb.checked = true; toggleLayer2('pk', true); }
-  else schedulePKReload();
-}
-
 /* ==========================================
-   SALIDAS / LLEGADAS de estaciones principales
-   Basado en la flota en vivo (mismo dato que los popups de
-   estacion): no existe endpoint publico de horario completo
-   (confirmado al construir los popups de estacion). La via/anden
-   no viene en los datos de la API: se muestra siempre como "no
-   disponible", nunca se inventa.
+   SALIDAS / LLEGADAS — ahora integrado directamente en el popup de
+   la estacion (ver buildStationPopup / setStationPopupMode), en vez
+   de una seccion aparte en la barra lateral. Mismo dato que antes
+   (flota en vivo): no existe endpoint publico de horario completo,
+   y la via/anden no viene en la API, asi que nunca se inventa.
    ========================================== */
-const PRINCIPALES_SLUGS = [
-  'madrid-puerta-de-atocha','madrid-chamartin','barcelona-sants','sevilla-santa-justa',
-  'valencia-joaquin-sorolla','zaragoza-delicias','malaga-maria-zambrano','bilbao-abando',
-  'valladolid-campo-grande','donostia-san-sebastian','alicante-terminal','cordoba-central'
-];
+const stationPopupModes = new Map(); // code -> 'todos' | 'salidas' | 'llegadas'
 
-function wireStationBoard(){
-  document.querySelectorAll('.search-tab-btn[data-board]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.search-tab-btn[data-board]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentBoardMode = btn.dataset.board;
-      renderStationBoard();
-    });
-  });
-  document.getElementById('stationBoardSelect')?.addEventListener('change', e => {
-    currentBoardStation = STATIONS.find(s => s.code === e.target.value) || null;
-    renderStationBoard();
-  });
+function setStationPopupMode(code, mode){
+  stationPopupModes.set(code, mode);
+  const marker = STATION_MARKERS.get(code);
+  const s = STATIONS.find(x => x.code === code);
+  if (!marker || !s) return;
+  marker.setPopupContent(buildStationPopup(s));
 }
-
-function populateStationBoardSelect(){
-  const sel = document.getElementById('stationBoardSelect');
-  if (!sel) return;
-  let principales = STATIONS.filter(s => PRINCIPALES_SLUGS.includes(s.slug));
-  if (!principales.length) principales = STATIONS.filter(s => s.hasLongDistance).slice(0, 15);
-  principales.sort((a,b) => (a.name||'').localeCompare(b.name||''));
-  sel.innerHTML = '<option value="">Elige una estación…</option>' +
-    principales.map(s => `<option value="${esc(s.code)}">${esc(s.name)}</option>`).join('');
-}
-
-function renderStationBoard(){
-  const list = document.getElementById('stationBoardList');
-  if (!list) return;
-  if (!currentBoardStation) { list.innerHTML = '<p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>'; return; }
-  const s = currentBoardStation;
-  const rows = [];
-  trainStates.forEach(st => {
-    const t = st.data;
-    if (!t) return;
-    const isOrigin = t.originCode == s.code;
-    const isDest = t.destinationCode == s.code;
-    const isNext = t.nextStationCode == s.code;
-    const isPrev = t.previousStationCode == s.code;
-    const esSalida = isOrigin || isPrev;
-    const esLlegada = isNext || isDest;
-    if (currentBoardMode === 'salidas' && !esSalida) return;
-    if (currentBoardMode === 'llegadas' && !esLlegada) return;
-    rows.push({
-      ind: t.trainCode || t.id || '',
-      prod: t.productCategory || t.productName || '',
-      ruta: `${t.originName || '?'} → ${t.destinationName || '?'}`,
-      hora: t.nextStationArrival ? new Date(t.nextStationArrival).toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'}) : '',
-      retraso: t.delayMinutes
-    });
-  });
-  if (!rows.length) {
-    list.innerHTML = `<p class="empty-state">Sin ${currentBoardMode} en vivo ahora mismo para esta estación.</p>`;
-    return;
-  }
-  list.innerHTML = rows.map(r => `
-    <div class="board-item">
-      <div class="board-item-head"><span>${esc(r.prod)} ${esc(r.ind)}</span>${r.hora ? `<span>${esc(r.hora)}</span>` : ''}</div>
-      <div class="board-item-sub">${esc(r.ruta)}${r.retraso > 0 ? ` · +${r.retraso} min` : ''}</div>
-      <div class="board-item-sub">Vía: no disponible en la fuente de datos</div>
-    </div>
-  `).join('');
-}
+window.setStationPopupMode = setStationPopupMode;
 
 /* ==========================================
    INSTALACIONES — fuente real: OpenStreetMap (Overpass API)
