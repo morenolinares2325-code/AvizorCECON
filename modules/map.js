@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v5.5
+   AVIZORCECON — MAP MODULE v5.6
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -35,6 +35,7 @@ const FLEET_INTERVAL = 20000;
 const ALERTS_INTERVAL = 60000; // avisos Renfe/Adif se refrescan cada 60s
 let alertsTimer = null;
 let currentPanelFilter = 'all';
+let currentZoneFilter = 'all';
 
 /* ========== INIT ========== */
 function initMap() {
@@ -94,7 +95,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v5.5] Mapa iniciado');
+  console.log('[AvizorCECON v5.6] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -469,6 +470,7 @@ const REGION_DEFS = [
     kw:['barcelona','girona','gerona','lleida','lerida','tarragona','valencia','castellon','alicante','murcia','cartagena','zaragoza','huesca','teruel','palma','mallorca'] }
 ];
 const REGION_OTHER = { key:'otras', label:'Otras zonas', sub:'Red general / sin zona identificada' };
+const REGION_LD = { key:'larga_media', label:'Larga / Media Distancia', sub:'Servicios interprovinciales — no se fuerza a una zona fija' };
 
 function normTxt(s){
   return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -477,10 +479,12 @@ function normTxt(s){
 function getAlertRegion(a){
   const slugSet = new Set((a.networks||[]).map(n => n.slug));
   for (const r of REGION_DEFS) if (r.slugs.some(sl => slugSet.has(sl))) return r;
-  // Prioridad al destino: un tren que cruza de zona (ej. origen Leon,
-  // destino Bilbao) se clasifica por donde llega, no por donde sale.
-  const destTxt = normTxt(a.train && a.train.destination);
-  if (destTxt) for (const r of REGION_DEFS) if (r.kw.some(k => destTxt.includes(k))) return r;
+  // Los avisos de Larga Distancia no traen "networks" (son interprovinciales
+  // por naturaleza: origen y destino pueden caer en zonas distintas). Antes
+  // se adivinaba la zona por palabras clave del origen/destino y eso colaba
+  // trenes en una zona equivocada (ej. Leon->Bilbao se metia en "Centro"
+  // por el origen). Mas honesto: agruparlos aparte, sin fingir una zona.
+  if (a.scope === 'larga-distancia') return REGION_LD;
   const haystack = normTxt([
     ...(a.stations||[]).map(s => s.label),
     a.train && a.train.origin, a.train && a.train.destination, a.text
@@ -567,6 +571,7 @@ function renderAlertsPanel(){
   let items = Object.values(activeAlerts);
   const total = items.length;
   if (currentPanelFilter !== 'all') items = items.filter(a => a.kind === currentPanelFilter);
+  if (currentZoneFilter !== 'all') items = items.filter(a => getAlertRegion(a).key === currentZoneFilter);
 
   if (countEl) countEl.textContent = total ? `${total} avisos activos` : 'Sin avisos activos';
 
@@ -583,7 +588,7 @@ function renderAlertsPanel(){
     if (!groups[r.key]) groups[r.key] = { def: r, items: [] };
     groups[r.key].items.push(a);
   });
-  const zoneOrder = ['centro','norte','sur','este','otras'];
+  const zoneOrder = ['centro','norte','sur','este','larga_media','otras'];
   const orderedGroups = zoneOrder.map(k => groups[k]).filter(Boolean);
 
   body.innerHTML = orderedGroups.map(g => {
@@ -608,6 +613,15 @@ function wireAlertsPanel(){
       document.querySelectorAll('.panel-filter-btn[data-kind]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentPanelFilter = btn.dataset.kind;
+      renderAlertsPanel();
+    });
+  });
+
+  document.querySelectorAll('.panel-filter-btn[data-zone]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.panel-filter-btn[data-zone]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentZoneFilter = btn.dataset.zone;
       renderAlertsPanel();
     });
   });
