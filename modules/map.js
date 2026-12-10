@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v5.3
+   AVIZORCECON — MAP MODULE v5.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v5.3] Mapa iniciado');
+  console.log('[AvizorCECON v5.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -291,8 +291,20 @@ function tickInterpolation() {
 
 /* ========== RENDER HELPERS ========== */
 function col(t){
-  if (t.productColor) return '#' + t.productColor.replace('#','');
-  const p = (t.productCategory||t.productName||t.type||'').toUpperCase();
+  // NOTA: no usar t.productColor de la API — solo trae 4 valores para toda
+  // la flota (morado para MD y LD por igual, azul marino para alta
+  // velocidad, rojo para cercanias), lo que aplanaba nuestra leyenda de 6
+  // colores por categoria. Clasificamos por el codigo real de categoria
+  // que manda la API (AV, AVLO, AV-MD, LD, MD, CERC), confirmado en vivo.
+  const cat  = (t.productCategory||'').toUpperCase();
+  const name = (t.productName||'').toUpperCase();
+  if (cat === 'AV' || cat === 'AVLO')        return '#dc3545'; // Alta Velocidad / Avlo
+  if (cat === 'AV-MD' || /AVANT/.test(name)) return '#e83e8c'; // Avant
+  if (cat === 'LD')                          return '#ff6b35'; // Alvia / Euromed / Intercity
+  if (cat === 'MD')                          return '#ffc107'; // Media Distancia / Regional Express
+  if (cat === 'CERC')                        return '#17a2b8'; // Cercanias
+  // Respaldo por coincidencia de texto libre, por si la API cambia los codigos
+  const p = (cat + ' ' + name + ' ' + (t.type||'')).toUpperCase();
   if (/AVE/.test(p))        return '#dc3545';
   if (/ALVIA/.test(p))      return '#ff6b35';
   if (/AVANT/.test(p))      return '#e83e8c';
@@ -310,7 +322,15 @@ function label(t){ return (t.productCode || t.trainCode || t.line || 'TR').toStr
    existente (AVE rojo, Alvia naranja, Avant rosa, MD amarillo, Regional
    verde, Cercanías cian) — solo cambia el dibujo, no el color. */
 function trainFamily(t){
-  const p = (t.productCategory||t.productName||t.type||'').toUpperCase();
+  // Mismo criterio que col(): clasificar primero por el codigo real de
+  // categoria de la API (antes solo se miraba productCategory a secas,
+  // que nunca contiene "AVE"/"ALVIA"/"AVANT" como subcadena y dejaba casi
+  // toda la flota de alta velocidad con la silueta de media distancia).
+  const cat = (t.productCategory||'').toUpperCase();
+  if (cat === 'CERC') return 'CER';
+  if (cat === 'AV' || cat === 'AVLO' || cat === 'AV-MD' || cat === 'LD') return 'ALTA';
+  if (cat === 'MD') return 'MD';
+  const p = (cat + ' ' + (t.productName||'') + ' ' + (t.type||'')).toUpperCase();
   if (/COMMUTER|CER|ROD/.test(p)) return 'CER';
   if (/AVE|ALVIA|AVANT/.test(p))  return 'ALTA';
   return 'MD';
