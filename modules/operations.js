@@ -28,6 +28,15 @@ function initOperations() {
     if (e.target === e.currentTarget) closeAddOpModal();
   });
 
+  // Carpetas de archivos
+  document.getElementById('addFolderBtn')?.addEventListener('click', openAddFolderModal);
+  document.getElementById('closeFolderModal')?.addEventListener('click', closeAddFolderModal);
+  document.getElementById('cancelFolderBtn')?.addEventListener('click', closeAddFolderModal);
+  document.getElementById('saveFolderBtn')?.addEventListener('click', uploadFolder);
+  document.getElementById('addFolderModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeAddFolderModal();
+  });
+
   loadAllOps();
 }
 
@@ -70,6 +79,8 @@ function refreshOpsDayList() {
 function loadOpsForDate(date) {
   const view = document.getElementById('opsView');
   if (!view) return;
+
+  loadFoldersForDate(date);
 
   const ops = allOps.filter(o => o.op_date === date);
 
@@ -201,4 +212,201 @@ function formatDateLong(iso) {
 function esc(str) {
   return String(str || '').replace(/[&<>"']/g, c =>
     ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+
+/* ========================================================
+   CARPETAS DE ARCHIVOS — almacenadas en Supabase Storage
+   (bucket "operativas"), organizadas por fecha/carpeta.
+   ======================================================== */
+const OPS_BUCKET = 'operativas';
+
+function slugifyRuta(str) {
+  return String(str || '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '') || 'archivo';
+}
+
+function openAddFolderModal() {
+  const modal = document.getElementById('addFolderModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  const selDate = document.getElementById('opsDate')?.value || todayISO();
+  const folderDate = document.getElementById('folderDate');
+  if (folderDate) folderDate.value = selDate;
+  document.getElementById('folderName')?.focus();
+}
+
+function closeAddFolderModal() {
+  document.getElementById('addFolderModal')?.classList.add('hidden');
+  document.getElementById('folderName').value = '';
+  document.getElementById('folderFiles').value = '';
+  document.getElementById('folderUploadProgress').textContent = '';
+}
+
+async function uploadFolder() {
+  const date = document.getElementById('folderDate')?.value;
+  const nombre = document.getElementById('folderName')?.value.trim();
+  const filesInput = document.getElementById('folderFiles');
+  const files = filesInput?.files;
+  const progress = document.getElementById('folderUploadProgress');
+
+  if (!date || !nombre || !files || !files.length) {
+    showToast('Elige fecha, nombre de carpeta y al menos un archivo', 'error');
+    return;
+  }
+
+  const carpetaSlug = slugifyRuta(nombre);
+  let ok = 0, fail = 0;
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    if (progress) progress.textContent = `Subiendo ${i + 1}/${files.length}: ${file.name}...`;
+    const path = `${date}/${carpetaSlug}/${slugifyRuta(file.name)}`;
+    try {
+      const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${OPS_BUCKET}/${path}`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON,
+          'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'true'
+        },
+        body: file
+      });
+      if (res.ok) ok++; else fail++;
+    } catch (e) { fail++; }
+  }
+
+  if (progress) progress.textContent = '';
+  if (ok) showToast(`Carpeta subida: ${ok} archivo(s)${fail ? `, ${fail} con error` : ''}`);
+  else showToast('No se pudo subir ningún archivo. ¿Has ejecutado el script SQL del bucket?', 'error');
+
+  closeAddFolderModal();
+  if (document.getElementById('opsDate')) document.getElementById('opsDate').value = date;
+  loadFoldersForDate(date);
+}
+
+async function loadFoldersForDate(date) {
+  const container = document.getElementById('opsFoldersView');
+  if (!container) return;
+  container.innerHTML = '';
+
+  let carpetas = [];
+  try {
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${OPS_BUCKET}`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON,
+        'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ prefix: `${date}/`, limit: 100 })
+    });
+    if (!res.ok) return; // bucket aun no existe: no mostramos nada, sin error ruidoso
+    const items = await res.json();
+    // Las "carpetas" vienen como entradas con id === null
+    carpetas = (items || []).filter(it => it.id === null).map(it => it.name);
+  } catch (e) { return; }
+
+  if (!carpetas.length) return;
+
+  container.innerHTML = carpetas.map(c => `
+    <div class="folder-card" data-carpeta="${esc(c)}">
+      <div class="folder-card-header" onclick="toggleFolder('${esc(date)}','${esc(c)}')">
+        <span class="folder-icon">📁</span>
+        <span class="folder-name">${esc(c)}</span>
+        <span class="folder-count" id="fc_${esc(date)}_${esc(c)}">...</span>
+        <button class="btn-icon" onclick="event.stopPropagation(); deleteFolder('${esc(date)}','${esc(c)}')" title="Eliminar carpeta">🗑</button>
+      </div>
+      <div class="folder-files" id="ff_${esc(date)}_${esc(c)}"></div>
+    </div>
+  `).join('');
+
+  carpetas.forEach(c => loadFolderFileCount(date, c));
+}
+
+async function listFolderFiles(date, carpeta) {
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/list/${OPS_BUCKET}`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ prefix: `${date}/${carpeta}/`, limit: 200 })
+  });
+  if (!res.ok) return [];
+  const items = await res.json();
+  return (items || []).filter(it => it.id !== null);
+}
+
+async function loadFolderFileCount(date, carpeta) {
+  const files = await listFolderFiles(date, carpeta);
+  const el = document.getElementById(`fc_${date}_${carpeta}`);
+  if (el) el.textContent = files.length + (files.length === 1 ? ' archivo' : ' archivos');
+}
+
+async function toggleFolder(date, carpeta) {
+  const box = document.getElementById(`ff_${date}_${carpeta}`);
+  if (!box) return;
+  const isOpen = box.classList.contains('open');
+  if (isOpen) { box.classList.remove('open'); return; }
+
+  box.classList.add('open');
+  box.innerHTML = '<p class="hint">Cargando archivos...</p>';
+  const files = await listFolderFiles(date, carpeta);
+  if (!files.length) { box.innerHTML = '<p class="hint">Carpeta vacía.</p>'; return; }
+
+  box.innerHTML = files.map(f => {
+    const url = `${SUPABASE_URL}/storage/v1/object/public/${OPS_BUCKET}/${date}/${carpeta}/${f.name}`;
+    const size = f.metadata?.size ? formatFileSize(f.metadata.size) : '';
+    return `<div class="folder-file-row">
+      <a href="${url}" target="_blank" rel="noopener">📄 ${esc(f.name)}</a>
+      <span class="file-size">${esc(size)}</span>
+      <button class="btn-icon" onclick="deleteFile('${esc(date)}','${esc(carpeta)}','${esc(f.name)}')" title="Eliminar archivo">🗑</button>
+    </div>`;
+  }).join('');
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+async function deleteFile(date, carpeta, filename) {
+  if (!confirm(`¿Eliminar "${filename}"?`)) return;
+  await fetch(`${SUPABASE_URL}/storage/v1/object/${OPS_BUCKET}`, {
+    method: 'DELETE',
+    headers: {
+      'apikey': SUPABASE_ANON,
+      'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ prefixes: [`${date}/${carpeta}/${filename}`] })
+  });
+  toggleFolder(date, carpeta); // cerrar
+  toggleFolder(date, carpeta); // reabrir recargado
+  loadFolderFileCount(date, carpeta);
+}
+
+async function deleteFolder(date, carpeta) {
+  if (!confirm(`¿Eliminar la carpeta "${carpeta}" y todo su contenido?`)) return;
+  const files = await listFolderFiles(date, carpeta);
+  const prefixes = files.map(f => `${date}/${carpeta}/${f.name}`);
+  if (prefixes.length) {
+    await fetch(`${SUPABASE_URL}/storage/v1/object/${OPS_BUCKET}`, {
+      method: 'DELETE',
+      headers: {
+        'apikey': SUPABASE_ANON,
+        'Authorization': `Bearer ${getToken() || SUPABASE_ANON}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ prefixes })
+    });
+  }
+  showToast('Carpeta eliminada');
+  loadFoldersForDate(date);
 }

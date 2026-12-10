@@ -1350,6 +1350,48 @@ select option { background: var(--bg-elevated); }
 }
 
 /* ---- OPS CARDS ---- */
+.ops-folders { margin-bottom: 16px; }
+.ops-folders:empty { display: none; }
+.folder-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 18px;
+  margin-bottom: 12px;
+}
+.folder-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.folder-card-header .folder-icon { font-size: 18px; }
+.folder-card-header .folder-name { font-weight: 600; font-size: 14px; flex: 1; }
+.folder-card-header .folder-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border-radius: 10px;
+  padding: 2px 8px;
+}
+.folder-files {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: none;
+}
+.folder-files.open { display: block; }
+.folder-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 12.5px;
+}
+.folder-file-row a { color: var(--blue); text-decoration: none; flex: 1; }
+.folder-file-row a:hover { text-decoration: underline; }
+.folder-file-row .file-size { color: var(--text-muted); font-size: 11px; }
+
 .op-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
