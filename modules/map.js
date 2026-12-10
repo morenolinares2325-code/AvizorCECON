@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.6
+   AVIZORCECON — MAP MODULE v6.7
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -11,6 +11,7 @@ let lineLayer = null;
 let aveLayer = null;
 let mdLayer = null;
 let stationLayer = null;
+let pkLayer = null;
 let routeLayer = null;
 let refreshTimer = null;
 let interpTimer = null;
@@ -72,6 +73,7 @@ function initMap() {
   mdLayer = L.layerGroup().addTo(map);
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
+  pkLayer = L.layerGroup(); // capa de hitos PK (IGN): apagada por defecto, se activa desde el panel
   trainLayer = L.markerClusterGroup({
     maxClusterRadius: 65,
     disableClusteringAtZoom: 15,
@@ -94,8 +96,9 @@ function initMap() {
 
   wireLayerToggles();
   wireAlertsPanel();
+  map.on('moveend zoomend', schedulePKReload);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.6] Mapa iniciado');
+  console.log('[AvizorCECON v6.7] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -200,10 +203,11 @@ async function loadStations() {
     );
     stationLayer.clearLayers();
     stations.forEach(s => {
-      L.circleMarker([s.latitude, s.longitude], {
+      const marker = L.circleMarker([s.latitude, s.longitude], {
         radius: 3, color:'#cfd8dc', weight:1, fillColor:'#1a1f29', fillOpacity:0.9
       }).bindTooltip(s.name || s.code, { direction:'top', offset:[0,-4] })
         .addTo(stationLayer);
+      marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
     });
     console.log('[Estaciones] OK —', stations.length, 'estaciones cargadas');
   } catch(e) {
@@ -693,7 +697,7 @@ function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 
 /* Conectar checkboxes del sidebar a las capas */
 function wireLayerToggles(){
-  const map2 = { layerAve:'ave', layerMd:'md', layerCercanias:'cercanias', layerStations:'stations', layerTrains:'trains' };
+  const map2 = { layerAve:'ave', layerMd:'md', layerCercanias:'cercanias', layerStations:'stations', layerTrains:'trains', layerPK:'pk' };
   Object.keys(map2).forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -706,13 +710,15 @@ function toggleLayer2(name, visible){
     md: [mdLayer],
     cercanias: [lineLayer],
     trains: [trainLayer],
-    stations: [stationLayer]
+    stations: [stationLayer],
+    pk: [pkLayer]
   };
   (groups[name] || []).forEach(l => {
     if (!l) return;
     if (visible && !map.hasLayer(l)) l.addTo(map);
     if (!visible && map.hasLayer(l)) map.removeLayer(l);
   });
+  if (name === 'pk' && visible) schedulePKReload();
 }
 
 /* ========== TRAZADO REAL DE LARGA DISTANCIA ========== */
@@ -753,4 +759,137 @@ function drawRoute(route, isAVE){
   if (pts.length < 2) return;
   const color = isAVE ? '#dc3545' : '#f0a500'; // rojo = AVE alta velocidad, ambar = convencional (MD/Alvia/Avant/Regional)
   L.polyline(pts, { color, weight:2, opacity:0.6 }).addTo(routeLayer);
+}
+
+/* ==========================================
+   PUNTOS KILOMÉTRICOS (PK) — capa de referencia
+   Fuente: IGN/IDEE, API OGC Features pública,
+   colección "markerpost" (TN Hito), capa oficial
+   de hitos de la red ferroviaria española.
+   No sustituye a la señalización física en vía
+   ni a la información de Control de Tráfico.
+   ========================================== */
+const IGN_FEATURES_BASE = 'https://api-features.idee.es';
+const PK_MIN_ZOOM = 14; // por debajo de este zoom hay demasiados hitos (cada ~100 m)
+let pkReloadTimer = null;
+let pkLoading = false;
+
+function schedulePKReload() {
+  if (!map || !map.hasLayer(pkLayer)) return;
+  clearTimeout(pkReloadTimer);
+  pkReloadTimer = setTimeout(loadPKInView, 400);
+}
+
+async function loadPKInView() {
+  if (pkLoading || !map) return;
+  if (map.getZoom() < PK_MIN_ZOOM) {
+    pkLayer.clearLayers();
+    showStatus(`Acerca el zoom (≥ ${PK_MIN_ZOOM}) para ver los hitos kilométricos`, 'info');
+    return;
+  }
+  pkLoading = true;
+  try {
+    const b = map.getBounds();
+    const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(',');
+    const r = await fetch(`${IGN_FEATURES_BASE}/collections/markerpost/items?f=json&bbox=${bbox}&limit=1000`, {
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const json = await r.json();
+    pkLayer.clearLayers();
+    (json.features || []).forEach(f => {
+      const c = f.geometry && f.geometry.coordinates;
+      if (!c || c.length < 2) return;
+      L.circleMarker([c[1], c[0]], {
+        radius: 3, color: '#2b2f36', weight: 1, fillColor: '#f0c419', fillOpacity: 0.95
+      }).bindPopup(buildPKPopup(f), { maxWidth: 260 })
+        .addTo(pkLayer);
+    });
+    console.log('[PK] OK —', (json.features || []).length, 'hitos en la vista actual');
+  } catch (e) {
+    console.warn('[PK] Error:', e.message);
+  } finally {
+    pkLoading = false;
+  }
+}
+
+function buildPKPopup(f) {
+  const p = f.properties || {};
+  const c = f.geometry && f.geometry.coordinates || [];
+  const lat = typeof c[1] === 'number' ? c[1].toFixed(5) : '?';
+  const lon = typeof c[0] === 'number' ? c[0].toFixed(5) : '?';
+  return `
+    <div class="pk-popup">
+      <h4>📍 Hito kilométrico (IGN)</h4>
+      <div class="pk-popup-row"><span>PK aprox.</span><strong>${esc(p.numero != null ? p.numero : '?')}</strong></div>
+      <div class="pk-popup-row"><span>Tramo (ref.)</span><strong>${esc(p.localid_tramo || '-')}</strong></div>
+      <div class="pk-popup-row"><span>Coordenadas</span><strong>${lat}, ${lon}</strong></div>
+      <p class="hint">Dato de referencia de la capa pública del IGN ("TN Hito"). No identifica el nombre
+      de la línea ni sustituye la señalización física en vía — verifica siempre el PK exacto con
+      Control de Tráfico o el hito físico antes de actuar.</p>
+    </div>
+  `;
+}
+
+/* ==========================================
+   ESTACIONES — popup con datos + circulaciones en vivo
+   ========================================== */
+function buildStationPopup(s) {
+  const dir = [s.address, s.postalCode, s.city, s.province].filter(Boolean).join(', ');
+  let tipo = '';
+  if (s.hasLongDistance && s.isCommuter) tipo = 'Larga/Media Distancia + Cercanías';
+  else if (s.hasLongDistance) tipo = 'Larga/Media Distancia';
+  else if (s.isCommuter) tipo = 'Cercanías';
+
+  const rows = [];
+  trainStates.forEach(st => {
+    const t = st.data;
+    if (!t) return;
+    const isOrigin = t.originCode == s.code;
+    const isDest = t.destinationCode == s.code;
+    const isNext = t.nextStationCode == s.code;
+    const isPrev = t.previousStationCode == s.code;
+    if (!isOrigin && !isDest && !isNext && !isPrev) return;
+
+    let estado;
+    if (isNext) {
+      estado = 'Próxima parada';
+      if (t.nextStationArrival) {
+        estado += ' · ' + new Date(t.nextStationArrival).toLocaleTimeString('es-ES', { hour:'2-digit', minute:'2-digit' });
+      }
+    } else if (isOrigin) estado = 'Sale de aquí';
+    else if (isDest) estado = 'Llega aquí';
+    else estado = 'Parada anterior';
+
+    rows.push({
+      ind: t.trainCode || t.id || '',
+      prod: t.productCategory || t.productName || '',
+      ruta: `${t.originName || '?'} → ${t.destinationName || '?'}`,
+      estado,
+      retraso: t.delayMinutes
+    });
+  });
+
+  const rowsHtml = rows.length
+    ? rows.map(r => `
+        <div class="station-train-row">
+          <span class="str-ind">${esc(r.prod)} ${esc(r.ind)}</span>
+          <span class="str-ruta">${esc(r.ruta)}</span>
+          <span class="str-estado">${esc(r.estado)}${r.retraso > 0 ? ` · +${r.retraso} min` : ''}</span>
+        </div>
+      `).join('')
+    : '<p class="hint">Sin circulaciones en vivo detectadas ahora mismo en esta estación.</p>';
+
+  return `
+    <div class="station-popup">
+      <h4>🚉 ${esc(s.name)}</h4>
+      ${dir ? `<div class="station-popup-addr">${esc(dir)}</div>` : ''}
+      ${tipo ? `<div class="station-popup-meta">${esc(tipo)}</div>` : ''}
+      <div class="station-popup-trains">
+        <h5>Circulaciones en vivo</h5>
+        ${rowsHtml}
+      </div>
+      <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día.</p>
+    </div>
+  `;
 }
