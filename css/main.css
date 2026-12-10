@@ -368,6 +368,33 @@ body {
   gap: 14px;
 }
 
+.servicio-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+.servicio-info .si-item { display: flex; flex-direction: column; gap: 2px; }
+.servicio-info .si-label {
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.servicio-info .si-value { color: var(--text-primary); font-weight: 500; }
+
+.extra-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.extra-fields .form-group.full { grid-column: 1 / -1; }
+
 input[type="text"],
 input[type="email"],
 input[type="password"],

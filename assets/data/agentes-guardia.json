@@ -1,0 +1,47 @@
+{
+ "agentes": [
+  {
+   "nombre": "Sr. Recio",
+   "tlf": "923491"
+  },
+  {
+   "nombre": "Sr. Iglesias",
+   "tlf": "961864"
+  },
+  {
+   "nombre": "Sr. González",
+   "tlf": "977928"
+  },
+  {
+   "nombre": "Sr. Flores",
+   "tlf": "922687"
+  },
+  {
+   "nombre": "Sra. De la Piedad",
+   "tlf": "921534"
+  },
+  {
+   "nombre": "Sra. López",
+   "tlf": "926023"
+  },
+  {
+   "nombre": "Sra. Szterewa",
+   "tlf": "917458"
+  },
+  {
+   "nombre": "Sr. Perojil",
+   "tlf": "990337"
+  }
+ ],
+ "empresas": {
+  "EULEN": {
+   "tlfEmpresa": "670562229"
+  },
+  "I-SEC": {
+   "tlfEmpresa": "655440565"
+  },
+  "GARDA": {
+   "tlfEmpresa": "628711790"
+  }
+ }
+}
