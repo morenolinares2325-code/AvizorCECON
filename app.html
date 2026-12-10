@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v6.5</span>
+          <span class="logo-version">v6.6</span>
         </div>
       </div>
     </div>
@@ -285,16 +285,6 @@
 
             <div class="form-row">
               <div class="form-group">
-                <label>Operador CECON (redacta)</label>
-                <input type="text" id="incGuard" placeholder="Nombre y apellidos">
-              </div>
-              <div class="form-group">
-                <label>Fecha y hora</label>
-                <input type="datetime-local" id="incDateTime">
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-group">
                 <label>Tipo de parte</label>
                 <select id="incType"></select>
               </div>
@@ -309,12 +299,8 @@
             <div id="incExtraFields" class="extra-fields"></div>
 
             <div class="form-group">
-              <label>Observaciones adicionales (opcional)</label>
-              <textarea id="incDescription" rows="2" placeholder="Cualquier detalle extra a añadir al final del parte..."></textarea>
-            </div>
-            <div class="form-group">
-              <label>Texto generado para informe</label>
-              <textarea id="incGenerated" rows="6" class="generated-text" readonly placeholder="Se generará automáticamente al pulsar 'Generar texto'..."></textarea>
+              <label>Texto generado para informe (puedes editarlo antes de copiar o guardar)</label>
+              <textarea id="incGenerated" rows="6" class="generated-text" placeholder="Se generará automáticamente al pulsar 'Generar texto'... y puedes añadir o cambiar lo que haga falta aquí mismo."></textarea>
             </div>
             <div class="form-actions">
               <button class="btn-secondary" id="generateBtn">Generar texto</button>
@@ -346,10 +332,9 @@
               <button class="modal-close" id="closeCambiarGuardiaModal">✕</button>
             </div>
             <p class="hint">Se queda fijo en todos los informes hasta que lo vuelvas a cambiar.</p>
-            <div class="form-group combo-wrap">
+            <div class="form-group">
               <label>Agente de guardia</label>
-              <input type="text" id="guardiaAgenteInput" autocomplete="off" placeholder="Nombre del agente de guardia...">
-              <div id="guardiaAgenteDropdown" class="combo-dropdown"></div>
+              <select id="guardiaAgenteSelect"></select>
             </div>
             <div class="form-group">
               <label>Aviso al agente por</label>
@@ -687,7 +672,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261210M"></script>
+  <script src="modules/map.js?v=20261210N"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

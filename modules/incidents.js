@@ -14,7 +14,6 @@ let serviciosEditable = false; // true si la tabla servicios ya existe en Supaba
 /* Agente de guardia "actual": fijo para todos los informes hasta que
    el operador lo cambie explicitamente (barra superior del formulario). */
 let GUARDIA_ACTUAL = { nombre: '', tlf: '', aviso: 'telefono' };
-let selectedGuardiaAgente = null;
 
 /* ---------- Plantillas reales de parte CECON ---------- */
 const TEMPLATES = {
@@ -147,29 +146,12 @@ async function initIncidents() {
     getSub: s => [s.empresa, s.cuarto].filter(Boolean).join(' · '),
     onSelect: s => { selectedServicio = s; renderServicioInfo(); }
   });
-  setupCombobox({
-    inputId: 'guardiaAgenteInput', dropdownId: 'guardiaAgenteDropdown',
-    getItems: q => filtrarAgentes(q),
-    getLabel: a => a.nombre,
-    getSub: a => a.tlf ? 'Tel. ' + a.tlf : '',
-    onSelect: a => { selectedGuardiaAgente = a; }
-  });
-
-  // Set datetime default = ahora
-  const dtInput = document.getElementById('incDateTime');
-  if (dtInput) {
-    const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    dtInput.value = now.toISOString().slice(0, 16);
-  }
-
   document.getElementById('incServicio')?.addEventListener('input', () => {
     const nombre = document.getElementById('incServicio').value.trim();
     const match = SERVICIOS.find(s => s.nombre === nombre);
     selectedServicio = match || null;
     renderServicioInfo();
   });
-  document.getElementById('incDateTime')?.addEventListener('change', renderServicioInfo);
 
   document.getElementById('incType')?.addEventListener('change', renderExtraFields);
   document.getElementById('generateBtn')?.addEventListener('click', generateIncidentText);
@@ -235,12 +217,15 @@ function renderGuardiaBar() {
 function openCambiarGuardiaModal() {
   const modal = document.getElementById('cambiarGuardiaModal');
   if (!modal) return;
-  modal.classList.remove('hidden');
-  const input = document.getElementById('guardiaAgenteInput');
-  if (input) input.value = GUARDIA_ACTUAL.nombre || '';
+  const select = document.getElementById('guardiaAgenteSelect');
+  if (select) {
+    select.innerHTML = AGENTES.map(a => `<option value="${esc(a.nombre)}">${esc(a.nombre)}${a.tlf ? ' — Tel. ' + esc(a.tlf) : ''}</option>`).join('')
+      || '<option value="">Sin agentes dados de alta</option>';
+    select.value = GUARDIA_ACTUAL.nombre || '';
+  }
   const aviso = document.getElementById('guardiaAvisoSelect');
   if (aviso) aviso.value = GUARDIA_ACTUAL.aviso || 'telefono';
-  selectedGuardiaAgente = AGENTES.find(a => a.nombre === GUARDIA_ACTUAL.nombre) || null;
+  modal.classList.remove('hidden');
 }
 
 function closeCambiarGuardiaModal() {
@@ -248,13 +233,11 @@ function closeCambiarGuardiaModal() {
 }
 
 async function guardarGuardiaActual() {
-  const nombre = document.getElementById('guardiaAgenteInput')?.value.trim();
+  const nombre = document.getElementById('guardiaAgenteSelect')?.value.trim();
   const aviso = document.getElementById('guardiaAvisoSelect')?.value || 'telefono';
-  if (!nombre) { showToast('Indica el agente de guardia', 'error'); return; }
+  if (!nombre) { showToast('Elige un agente de guardia', 'error'); return; }
 
-  const match = (selectedGuardiaAgente && selectedGuardiaAgente.nombre === nombre)
-    ? selectedGuardiaAgente
-    : AGENTES.find(a => a.nombre === nombre);
+  const match = AGENTES.find(a => a.nombre === nombre);
   GUARDIA_ACTUAL = { nombre, tlf: match ? (match.tlf || '') : '', aviso };
 
   try { localStorage.setItem('cecon_guardia_actual', JSON.stringify(GUARDIA_ACTUAL)); } catch (e) { /* ignorar */ }
@@ -422,8 +405,7 @@ function renderServicioInfo() {
   if (!box) return;
   if (!selectedServicio) { box.style.display = 'none'; box.innerHTML = ''; return; }
 
-  const dt = document.getElementById('incDateTime')?.value;
-  const laborable = esHorarioLaborable(dt);
+  const laborable = esHorarioLaborable();
   const horario = (laborable ? selectedServicio.horarioLV : selectedServicio.horarioSDF) || selectedServicio.horarioLV || selectedServicio.horarioSDF || '';
 
   const items = [
@@ -521,8 +503,7 @@ function readExtraFields(type) {
 
 /* ---------- Generar texto ---------- */
 function buildContext(type) {
-  const dt = document.getElementById('incDateTime')?.value;
-  const laborable = esHorarioLaborable(dt);
+  const laborable = esHorarioLaborable();
   const agenteNombre = GUARDIA_ACTUAL.nombre || '';
   const notifyMethod = GUARDIA_ACTUAL.aviso || 'telefono';
 
@@ -545,50 +526,28 @@ function buildContext(type) {
 }
 
 function generateIncidentText() {
-  const guard = document.getElementById('incGuard')?.value.trim();
-  const dt    = document.getElementById('incDateTime')?.value;
-  const type  = document.getElementById('incType')?.value;
-  const extra = document.getElementById('incDescription')?.value.trim();
+  const type = document.getElementById('incType')?.value;
   const textarea = document.getElementById('incGenerated');
 
-  if (!guard || !dt || !type) {
-    showToast('Rellena al menos: operador, fecha y tipo de parte', 'error');
+  if (!type) {
+    showToast('Elige al menos el tipo de parte', 'error');
     return;
   }
 
   const tpl = TEMPLATES[type];
   const ctx = buildContext(type);
-  let cuerpo = tpl ? tpl.gen(ctx) : '';
-  if (extra) cuerpo += `\n\nObservaciones: ${extra}`;
+  const cuerpo = (tpl ? tpl.gen(ctx) : '').trim();
 
-  const fecha = new Date(dt);
-  const fechaStr = fecha.toLocaleDateString('es-ES', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
-  const horaStr = fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-
-  const texto = `INFORME DE INCIDENCIA — CECON · RENFE
-${'─'.repeat(50)}
-Fecha y hora: ${fechaStr} a las ${horaStr}h
-Operador:     ${guard}
-Tipo de parte: ${tpl ? tpl.label : type}
-Servicio:     ${ctx.servicioFull}${ctx.empresa ? ' (' + ctx.empresa + ')' : ''}
-${'─'.repeat(50)}
-${cuerpo}
-${'─'.repeat(50)}
-Informe generado por AvizorCECON — ${new Date().toLocaleString('es-ES')}`;
-
-  if (textarea) textarea.value = texto;
+  if (textarea) textarea.value = cuerpo;
 }
 
 /* ---------- Guardar / listar informes (sin cambios de fondo) ---------- */
 async function saveIncident() {
-  const guard = document.getElementById('incGuard')?.value.trim();
-  const dt    = document.getElementById('incDateTime')?.value;
-  const type  = document.getElementById('incType')?.value;
-  const post  = selectedServicio ? selectedServicio.nombre : '';
-  const desc  = document.getElementById('incDescription')?.value.trim();
-  const gen   = document.getElementById('incGenerated')?.value.trim();
+  const type = document.getElementById('incType')?.value;
+  const post = selectedServicio ? selectedServicio.nombre : '';
+  const gen  = document.getElementById('incGenerated')?.value.trim();
 
-  if (!guard || !dt || !type || !gen) {
+  if (!type || !gen) {
     showToast('Genera el texto antes de guardar', 'error');
     return;
   }
@@ -597,10 +556,9 @@ async function saveIncident() {
     await supaFetch('incidents', {
       method: 'POST',
       body: JSON.stringify({
-        guard_name: guard,
-        incident_dt: new Date(dt).toISOString(),
+        guard_name: GUARDIA_ACTUAL.nombre || null,
+        incident_dt: new Date().toISOString(),
         type, post,
-        description: desc,
         generated_text: gen,
         created_by: currentProfile?.user_id,
         created_at: new Date().toISOString()
@@ -621,7 +579,7 @@ function copyIncidentText() {
 }
 
 function resetForm() {
-  ['incGuard','incServicio','incDescription','incGenerated'].forEach(id => {
+  ['incServicio','incGenerated'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -630,12 +588,6 @@ function resetForm() {
   selectedServicio = null;
   renderServicioInfo();
   renderExtraFields();
-  const dtInput = document.getElementById('incDateTime');
-  if (dtInput) {
-    const now = new Date();
-    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-    dtInput.value = now.toISOString().slice(0, 16);
-  }
 }
 
 let allIncidents = [];
@@ -693,11 +645,9 @@ function expandIncident(id) {
   const inc = allIncidents.find(i => i.id === id);
   if (!inc || !inc.generated_text) return;
   document.getElementById('incGenerated').value = inc.generated_text;
-  document.getElementById('incGuard').value = inc.guard_name || '';
   document.getElementById('incServicio').value = inc.post || '';
   selectedServicio = SERVICIOS.find(s => s.nombre === inc.post) || null;
   renderServicioInfo();
-  document.getElementById('incDescription').value = inc.description || '';
   document.getElementById('incType').value = inc.type || '';
   renderExtraFields();
 }
