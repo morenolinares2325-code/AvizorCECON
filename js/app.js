@@ -49,6 +49,7 @@ function switchModule(id) {
   if (id === 'incidents' && window.initIncidents) initIncidents();
   if (id === 'operations' && window.initOperations) initOperations();
   if (id === 'assistant' && window.initAssistant) initAssistant();
+  if (id === 'meteo' && window.initMeteo) initMeteo();
 }
 
 /* ---------- Admin panel ---------- */

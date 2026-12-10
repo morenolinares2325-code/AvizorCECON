@@ -2103,3 +2103,67 @@ select option { background: var(--bg-elevated); }
   font-size: 10.5px;
   line-height: 1.5;
 }
+
+/* ==========================================
+   METEOROLOGÍA
+   ========================================== */
+.meteo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.meteo-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.meteo-card-alerta {
+  border-color: var(--red);
+  box-shadow: 0 0 0 1px var(--red) inset;
+}
+.meteo-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.meteo-card-head span { font-size: 22px; }
+.meteo-now {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.meteo-temp { font-size: 26px; font-weight: 700; }
+.meteo-desc { font-size: 12px; color: var(--text-muted); }
+.meteo-wind {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.meteo-wind-ambar { color: var(--orange); font-weight: 600; }
+.meteo-wind-rojo { color: var(--red); font-weight: 700; }
+.meteo-rain { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+.meteo-days {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.meteo-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  flex: 1;
+}
+.meteo-day-label { text-transform: capitalize; color: var(--text-muted); }
+.meteo-day-temps { font-weight: 600; color: var(--text-primary); }
+.meteo-day-sub { font-size: 9.5px; color: var(--text-muted); }

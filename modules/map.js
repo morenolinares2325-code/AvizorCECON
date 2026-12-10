@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.11
+   AVIZORCECON — MAP MODULE v6.12
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -122,7 +122,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.11] Mapa iniciado');
+  console.log('[AvizorCECON v6.12] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -704,7 +704,8 @@ const TWITTER_ACCOUNTS = {
   infoadif:         { nombre: 'InfoADIF',         desc: 'Estado de la infraestructura ferroviaria (Adif)' },
   rodalies:         { nombre: 'Rodalies',         desc: 'Cercanías de Cataluña' },
   CercaniasMadrid:  { nombre: 'Cercanías Madrid', desc: 'Cercanías de Madrid' },
-  OUIGO_Es:         { nombre: 'OUIGO España',     desc: 'Operador de Alta Velocidad (incidencias propias)' }
+  OUIGO_Es:         { nombre: 'OUIGO España',     desc: 'Operador de Alta Velocidad (incidencias propias)' },
+  fgc:              { nombre: 'FGC',               desc: 'Ferrocarrils de la Generalitat de Catalunya (incidencias de su red)' }
 };
 
 function loadTwitterEmbed(handle){
