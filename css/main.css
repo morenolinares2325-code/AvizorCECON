@@ -1489,12 +1489,29 @@ select option { background: var(--bg-elevated); }
 .alert-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-bottom: 6px;
 }
 .alert-kind { font-size: 11.5px; font-weight: 700; }
-.alert-network { font-size: 10.5px; color: var(--text-muted); }
+.alert-network { font-size: 10.5px; color: var(--text-muted); margin-left: auto; }
+.alert-sev {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  letter-spacing: 0.2px;
+}
+.alert-sev-rojo { background: rgba(248,81,73,0.18); color: #ff8782; }
+.alert-sev-ambar { background: rgba(210,153,34,0.18); color: #e3b341; }
+.alert-card-critico {
+  border-color: rgba(248,81,73,0.5);
+  animation: alertCriticoGlow 1.6s infinite;
+}
+@keyframes alertCriticoGlow {
+  0%, 100% { box-shadow: 0 0 0 rgba(248,81,73,0); }
+  50%      { box-shadow: 0 0 8px rgba(248,81,73,0.35); }
+}
 .alert-lines { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .alert-chip {
   font-size: 10px;

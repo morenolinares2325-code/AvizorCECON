@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v5.1
+   AVIZORCECON — MAP MODULE v5.2
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -94,7 +94,7 @@ function initMap() {
   wireLayerToggles();
   wireAlertsPanel();
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v5.1] Mapa iniciado');
+  console.log('[AvizorCECON v5.2] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -465,6 +465,21 @@ function getAlertRegion(a){
   return REGION_OTHER;
 }
 
+/* Clasificacion de severidad por palabras clave sobre el propio texto
+   oficial del aviso (idea pasada por el usuario para priorizar lo que
+   de verdad importa a seguridad frente al ruido operativo normal). No
+   sustituye al tipo (cancelacion/incidencia/obras): es una etiqueta
+   adicional para que salte a la vista lo mas grave. */
+const RED_KEYWORDS = ['evacuac','humo','fuego','arrollamiento','intrusion','via cortada','tunel','catenaria','emergencia','policia','bomberos','herid','atropell'];
+const AMBER_KEYWORDS = ['detenido','averia','senalizacion','transbordo','via unica'];
+
+function getAlertSeverity(a){
+  const t = normTxt(a.text);
+  if (RED_KEYWORDS.some(k => t.includes(k))) return 'rojo';
+  if (AMBER_KEYWORDS.some(k => t.includes(k))) return 'ambar';
+  return null;
+}
+
 /* Marca de tiempo para ordenar de mas reciente a mas antigua: usa
    activeFrom si lo trae el aviso, o si no la hora de salida del tren
    (son cancelaciones de hoy) y en ultimo caso queda al final. */
@@ -496,6 +511,11 @@ function cleanAlertText(text){
 
 function renderAlertCard(a){
   const meta = ALERT_KIND_META[a.kind] || ALERT_KIND_META.otros;
+  const sev = getAlertSeverity(a);
+  const borderColor = sev === 'rojo' ? '#f85149' : meta.color;
+  const sevBadge = sev === 'rojo'
+    ? `<span class="alert-sev alert-sev-rojo">🔴 CRÍTICO</span>`
+    : (sev === 'ambar' ? `<span class="alert-sev alert-sev-ambar">🟠 Operativo</span>` : '');
   const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
   const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
   const ts = getAlertTime(a);
@@ -503,9 +523,10 @@ function renderAlertCard(a){
   const train = a.train
     ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
     : '';
-  return `<div class="alert-card" style="border-left-color:${meta.color}">
+  return `<div class="alert-card${sev==='rojo' ? ' alert-card-critico' : ''}" style="border-left-color:${borderColor}">
       <div class="alert-card-head">
         <span class="alert-kind" style="color:${meta.color}">${meta.icon} ${meta.label}</span>
+        ${sevBadge}
         <span class="alert-network">${hora ? hora + (networks ? ' · ' : '') : ''}${networks}</span>
       </div>
       ${lines ? `<div class="alert-lines">${lines}</div>` : ''}
@@ -600,7 +621,8 @@ const TWITTER_ACCOUNTS = {
   InfoRenfe:        { nombre: 'InfoRenfe',        desc: 'Información al usuario de Renfe' },
   infoadif:         { nombre: 'InfoADIF',         desc: 'Estado de la infraestructura ferroviaria (Adif)' },
   rodalies:         { nombre: 'Rodalies',         desc: 'Cercanías de Cataluña' },
-  CercaniasMadrid:  { nombre: 'Cercanías Madrid', desc: 'Cercanías de Madrid' }
+  CercaniasMadrid:  { nombre: 'Cercanías Madrid', desc: 'Cercanías de Madrid' },
+  OUIGO_Es:         { nombre: 'OUIGO España',     desc: 'Operador de Alta Velocidad (incidencias propias)' }
 };
 
 function loadTwitterEmbed(handle){
