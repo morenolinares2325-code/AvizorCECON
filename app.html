@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v6.2</span>
+          <span class="logo-version">v6.3</span>
         </div>
       </div>
     </div>
@@ -528,18 +528,35 @@
             <button class="quick-btn" data-query="¿Qué dice la Ley de Seguridad Privada 5/2014 sobre uso de la fuerza?">⚖️ Ley Seg. Privada</button>
             <button class="quick-btn" data-query="Protocolo de incendio en estación ferroviaria">🔥 Incendio en estación</button>
             <button class="quick-btn" data-query="¿Cómo actuar ante un paquete sospechoso en estación?">📦 Paquete sospechoso</button>
+            <button class="quick-btn" data-query="Protocolo de asistencia médica a un viajero en estación o tren">🚑 Asistencia médica</button>
+            <button class="quick-btn" data-query="¿Qué hacer ante una avería de tren en vía?">🔧 Avería de tren</button>
+            <button class="quick-btn" data-query="¿Qué hacer ante un incidente en un paso a nivel?">🚧 Paso a nivel</button>
 
             <div class="sidebar-divider"></div>
-            <h3>Contexto IA</h3>
-            <div class="context-tags">
-              <span class="ctx-tag active">Reglamento Ferroviario</span>
-              <span class="ctx-tag active">Ley Seg. Privada</span>
-              <span class="ctx-tag active">Alarmas Integra</span>
-              <span class="ctx-tag active">Emergencias CECON</span>
-              <span class="ctx-tag">Manual Adif</span>
+            <h3>Documentos de contexto</h3>
+            <div class="context-tags" id="ctxTagsList">
+              <span class="hint">Sin documentos subidos todavía.</span>
             </div>
-            <p class="hint">Puedes añadir más documentos desde el panel de administración</p>
+            <button class="btn-secondary" id="openCtxDocsBtn" style="width:100%;margin-top:8px;">📄 Gestionar documentos</button>
+            <p class="hint">Sube manuales o protocolos reales (PDF, TXT, MD): el asistente buscará en ellos al responder, aunque no haya IA externa conectada.</p>
           </aside>
+        </div>
+
+        <!-- Modal: documentos de contexto para el asistente IA -->
+        <div id="ctxDocsModal" class="modal hidden">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h3>Documentos de contexto del asistente</h3>
+              <button class="modal-close" id="closeCtxDocsModal">✕</button>
+            </div>
+            <p class="hint">Sube manuales, protocolos o normativa (PDF, TXT, MD). El asistente buscará en su contenido por palabras clave al responder, aunque no haya ninguna IA externa conectada.</p>
+            <div class="form-actions">
+              <input type="file" id="ctxDocInput" accept=".txt,.md,.pdf">
+              <button class="btn-primary" id="uploadCtxDocBtn">Subir documento</button>
+            </div>
+            <div id="ctxDocUploadProgress" class="hint"></div>
+            <div id="ctxDocsList" class="ctx-file-list"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -671,7 +688,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261210J"></script>
+  <script src="modules/map.js?v=20261210K"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

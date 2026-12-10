@@ -6,6 +6,7 @@
 
 let assistantLoaded = false;
 let chatHistory = [];
+let CONTEXT_DOCS = [];
 
 function initAssistant() {
   if (assistantLoaded) return;
@@ -26,6 +27,15 @@ function initAssistant() {
       if (q) sendChatMessage(q);
     });
   });
+
+  // Documentos de contexto (base de conocimiento, funciona sin IA externa)
+  document.getElementById('openCtxDocsBtn')?.addEventListener('click', openCtxDocsModal);
+  document.getElementById('closeCtxDocsModal')?.addEventListener('click', closeCtxDocsModal);
+  document.getElementById('ctxDocsModal')?.addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeCtxDocsModal();
+  });
+  document.getElementById('uploadCtxDocBtn')?.addEventListener('click', uploadCtxDoc);
+  loadCtxDocs();
 }
 
 /* ---------- Enviar mensaje ---------- */
@@ -50,8 +60,13 @@ async function sendChatMessage(presetText) {
     chatHistory.push({ role: 'assistant', content: reply });
   } catch (e) {
     removeThinking(thinkingId);
-    // Fallback: respuestas locales basadas en palabras clave
-    const reply = localFallback(text);
+    // Sin IA externa conectada: buscamos primero en los documentos
+    // subidos (por palabras clave) y si no hay nada, en los
+    // protocolos fijos de respaldo.
+    const hit = searchContextDocs(text);
+    const reply = hit
+      ? `📄 **Según "${hit.filename}"** _(búsqueda por palabras clave — sin IA externa conectada)_:\n\n${hit.text}`
+      : localFallback(text);
     appendMessage('assistant', reply);
     chatHistory.push({ role: 'assistant', content: reply });
   }
@@ -149,13 +164,80 @@ function localFallback(text) {
 
 1. **Tamper / Manipulación**: Alguien ha abierto o tocado físicamente un detector. Verificar físicamente la zona. Si no hay causa justificada, escalar a jefe de turno.
 
-2. **Zona en alarma**: Sensor activado en zona concreta. Verificar presencia en el área. Si es real, activar protocolo de incidencia.
+2. **Zona en alarma / Intrusión**: Sensor activado en zona concreta. Verificar presencia en el área. Si es real, activar protocolo de incidencia.
 
-3. **Fallo de comunicación**: Revisar cableado de la central. Si persiste, contactar mantenimiento.
+3. **Coacción / Pánico**: Pulsador de coacción activado. Tratar siempre como situación de riesgo real para personas — avisar de inmediato a CECON y, si procede, a 112/091, sin confrontar.
 
-4. **Alarma técnica**: Problema interno del sistema. Contactar empresa mantenedora.
+4. **Batería baja**: Aviso de mantenimiento de la central o periférico. No requiere actuación urgente; registrar para que mantenimiento recargue/sustituya.
 
-📞 Central de alarmas CECON: **222**`;
+5. **Fallo de comunicación**: Revisar cableado de la central. Si persiste, contactar mantenimiento.
+
+6. **Corte de red eléctrica**: La central pasa a batería. Verificar que el suministro no afecta a otras instalaciones; si se prolonga, avisar a mantenimiento.
+
+7. **Prueba periódica / Test de zona**: Activación programada para comprobar el sistema, no es una alarma real. Confirmar en el panel que corresponde a una prueba antes de descartarla.
+
+8. **Restauración de zona**: La zona que estaba en alarma ha vuelto a su estado normal. Confirmar igualmente la causa antes de cerrar la incidencia.
+
+9. **Alarma técnica**: Problema interno del sistema. Contactar empresa mantenedora.
+
+📞 Central de alarmas CECON: **222**
+
+ℹ️ Los nombres exactos de evento pueden variar según la configuración de tu central Integra NET — si subes el manual de tu instalación en "Gestionar documentos", el asistente podrá citar los códigos reales.`;
+  }
+
+  if (q.includes('averia') || q.includes('avería') || q.includes('averiado')) {
+    return `**Avería de tren en vía — Guía rápida:**
+
+1. Recibir aviso del maquinista/inspector con el indicativo del servicio afectado y su posición (PK o estación más próxima).
+2. Comunicar a CECON: **222**, indicando indicativo, tipo de avería y si hay viajeros a bordo.
+3. Si la avería inmoviliza el tren, Control de Tráfico de Adif decide el procedimiento de evacuación o remolque — no se actúa por cuenta propia.
+4. Si hay que bajar viajeros a vía, debe hacerse siempre con autorización expresa de Control de Tráfico y con la vía cortada.
+5. Mantener informado al Agente de guardia del turno.
+6. Registrar la incidencia en el parte (plantilla "Retrasado" o "Falta de componente" según el caso).
+
+⚠️ Nunca se accede a la vía sin confirmación de corte de circulación.`;
+  }
+
+  if (q.includes('paso a nivel') || q.includes('paso nivel')) {
+    return `**Incidente en paso a nivel — Guía rápida:**
+
+1. Si hay un vehículo o persona atrapada en el paso a nivel con barreras bajadas o riesgo de tren próximo: avisar **inmediatamente** a CECON (**222**) indicando el PK/número de paso a nivel exacto — esto permite detener la circulación.
+2. Llamar también al **112** si hay riesgo para personas.
+3. No intentar mover vehículos ni levantar barreras manualmente salvo indicación expresa de Control de Tráfico.
+4. Si el paso a nivel tiene teléfono SOS, usarlo primero: comunica directamente con el puesto de control que gestiona esa vía.
+5. Esperar confirmación de corte de circulación antes de permitir cualquier acceso a la zona de vía.
+
+⚠️ La prioridad absoluta es detener los trenes antes que despejar el paso — es Control de Tráfico quien decide.`;
+  }
+
+  if (q.includes('asistencia medica') || q.includes('asistencia médica') || q.includes('herid') || q.includes('enferm') || q.includes('sanitari')) {
+    return `**Asistencia médica a un viajero — Guía rápida:**
+
+1. Valorar si la persona está consciente y responde; no mover a quien pueda tener lesión grave salvo peligro inmediato (p. ej. en vía).
+2. Llamar al **112** indicando ubicación exacta (estación, andén, vagón/coche y número de tren si aplica) y estado aparente de la persona.
+3. Avisar a CECON: **222**, para que coordine con la estación la llegada de la ambulancia (acceso, ascensor, parada del tren si procede).
+4. Si hay desfibrilador (DESA) disponible en la estación y la persona está en parada cardiorrespiratoria, usarlo siguiendo sus instrucciones de voz mientras llega la ambulancia.
+5. Despejar el entorno para facilitar el trabajo de los servicios sanitarios y guiarlos desde el acceso más cercano.
+6. Registrar la incidencia en el parte (plantilla "Asistencia sanitaria").
+
+📞 Emergencias: **112** · CECON: **222**`;
+  }
+
+  if (q.includes('aforo') || q.includes('acceso') && q.includes('estacion') || q.includes('objeto perdido') || q.includes('taquilla')) {
+    return `**Gestión de estación — aforo, accesos y objetos:**
+
+**Control de accesos / aforo:**
+- Verificar que los accesos no queden bloqueados ni obstruidos en ningún momento (salidas de emergencia siempre libres).
+- Ante aglomeración, coordinar con el personal de estación la apertura de accesos adicionales o la regulación del flujo.
+
+**Objeto perdido en taquilla / estación:**
+- El objeto se deposita en taquilla y se registra (descripción, hora, lugar del hallazgo).
+- Si el propietario reclama, se le pide identificación y descripción del objeto antes de entregarlo.
+- Un objeto de aspecto sospechoso NUNCA se trata como objeto perdido — ver protocolo de "paquete sospechoso".
+
+**Cierre de estación / UMV:**
+- El cierre se consulta siempre con puesto de mando antes de ejecutarlo.
+- Verificar que no quedan viajeros ni personal dentro antes de cerrar accesos.`;
   }
 
   if (q.includes('evacuación') || q.includes('evacuar')) {
@@ -314,4 +396,159 @@ function simpleMarkdown(text) {
     .replace(/\n{2,}/g, '</p><p>')
     .replace(/\n/g, '<br>')
     .replace(/^/, '<p>').replace(/$/, '</p>');
+}
+
+/* ==========================================
+   DOCUMENTOS DE CONTEXTO (base de conocimiento)
+   Funcionan sin ninguna IA externa conectada:
+   el asistente busca en ellos por palabras clave.
+   ========================================== */
+async function loadCtxDocs() {
+  try {
+    const r = await supaFetch('ai_context_files?select=id,filename,content,created_at&order=created_at.desc');
+    if (r.ok) {
+      CONTEXT_DOCS = await r.json();
+      renderCtxTags();
+      renderCtxDocsList();
+      return;
+    }
+  } catch (e) { /* tabla aun no existe: seguimos sin documentos */ }
+  CONTEXT_DOCS = [];
+  renderCtxTags();
+}
+
+function renderCtxTags() {
+  const box = document.getElementById('ctxTagsList');
+  if (!box) return;
+  box.innerHTML = CONTEXT_DOCS.length
+    ? CONTEXT_DOCS.map(d => `<span class="ctx-tag active">${esc(d.filename)}</span>`).join('')
+    : '<span class="hint">Sin documentos subidos todavía.</span>';
+}
+
+function openCtxDocsModal() {
+  document.getElementById('ctxDocsModal')?.classList.remove('hidden');
+  renderCtxDocsList();
+}
+
+function closeCtxDocsModal() {
+  document.getElementById('ctxDocsModal')?.classList.add('hidden');
+}
+
+function renderCtxDocsList() {
+  const list = document.getElementById('ctxDocsList');
+  if (!list) return;
+  if (!CONTEXT_DOCS.length) { list.innerHTML = '<p class="empty-state">No hay documentos subidos.</p>'; return; }
+  list.innerHTML = CONTEXT_DOCS.map(f => `
+    <div class="ctx-file-item">
+      <span>📄 ${esc(f.filename)}</span>
+      <span style="color:var(--text-muted);font-size:11px">${new Date(f.created_at).toLocaleDateString('es-ES')}</span>
+      <button class="btn-icon" onclick="deleteCtxDocEntry('${f.id}')" title="Eliminar">🗑</button>
+    </div>
+  `).join('');
+}
+
+/* Extrae texto de un PDF en el propio navegador (pdf.js vía CDN, carga diferida) */
+async function extractPdfText(file) {
+  if (!window.pdfjsLib) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.js';
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('No se pudo cargar el lector de PDF'));
+      document.head.appendChild(s);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.js';
+  }
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(it => it.str).join(' ') + '\n\n';
+  }
+  return text;
+}
+
+async function uploadCtxDoc() {
+  const input = document.getElementById('ctxDocInput');
+  const file = input?.files[0];
+  const progress = document.getElementById('ctxDocUploadProgress');
+  if (!file) { showToast('Elige un archivo', 'error'); return; }
+
+  if (progress) progress.textContent = `Procesando ${file.name}...`;
+  let text = '';
+  try {
+    text = file.name.toLowerCase().endsWith('.pdf') ? await extractPdfText(file) : await file.text();
+  } catch (e) {
+    if (progress) progress.textContent = '';
+    showToast('No se pudo leer el archivo: ' + e.message, 'error');
+    return;
+  }
+
+  if (!text.trim()) {
+    if (progress) progress.textContent = '';
+    showToast('No se encontró texto en el archivo (¿PDF escaneado como imagen?)', 'error');
+    return;
+  }
+
+  try {
+    await supaFetch('ai_context_files', {
+      method: 'POST',
+      body: JSON.stringify({ filename: file.name, content: text.slice(0, 200000) })
+    });
+    showToast('Documento subido');
+    input.value = '';
+    await loadCtxDocs();
+  } catch (e) {
+    showToast('Error al guardar (¿has ejecutado el SQL de ai_context_files?): ' + e.message, 'error');
+  } finally {
+    if (progress) progress.textContent = '';
+  }
+}
+
+async function deleteCtxDocEntry(id) {
+  if (!confirm('¿Eliminar este documento?')) return;
+  try {
+    await supaFetch(`ai_context_files?id=eq.${id}`, { method: 'DELETE' });
+    CONTEXT_DOCS = CONTEXT_DOCS.filter(d => String(d.id) !== String(id));
+    renderCtxTags();
+    renderCtxDocsList();
+  } catch (e) {
+    showToast('Error al eliminar: ' + e.message, 'error');
+  }
+}
+
+/* ---------- Búsqueda por palabras clave en los documentos subidos ---------- */
+const CTX_STOPWORDS = new Set([
+  'que','de','la','el','en','y','a','los','del','se','las','por','un','para','con','no','una',
+  'su','al','es','lo','como','pero','sus','le','ya','o','este','porque','esta','entre','cuando',
+  'muy','sin','sobre','tambien','me','hasta','hay','donde','quien','desde','todo','nos','durante',
+  'todos','uno','les','ni','contra','otros','ese','eso','ante','ellos','e','esto','mi','antes',
+  'algunos','unos','yo','otro','otras','otra','tanto','esa','estos','mucho','quienes','nada',
+  'muchos','cual','poco','ella','estar','estas','algunas','algo','nosotros','mis','tu','te','ti',
+  'tus','ellas','debo','hacer','puedo','hace','actuar','protocolo','cuales','cómo','qué','cuál'
+]);
+
+function searchContextDocs(query) {
+  if (!CONTEXT_DOCS.length) return null;
+  const qWords = normTxt(query).split(/\s+/).filter(w => w.length > 2 && !CTX_STOPWORDS.has(w));
+  if (!qWords.length) return null;
+
+  let best = null;
+  CONTEXT_DOCS.forEach(doc => {
+    const paras = (doc.content || '').split(/\n\s*\n+/).map(p => p.trim()).filter(p => p.length > 25);
+    paras.forEach(p => {
+      const np = normTxt(p);
+      let score = 0;
+      qWords.forEach(w => { if (np.includes(w)) score++; });
+      if (score > 0 && (!best || score > best.score)) best = { score, filename: doc.filename, text: p };
+    });
+  });
+
+  const minScore = Math.max(1, Math.ceil(qWords.length * 0.4));
+  if (!best || best.score < minScore) return null;
+  if (best.text.length > 1200) best.text = best.text.slice(0, 1200) + '…';
+  return best;
 }
