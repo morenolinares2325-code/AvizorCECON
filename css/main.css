@@ -633,29 +633,82 @@ select option { background: var(--bg-elevated); }
 
 .event-buttons {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin-bottom: 8px;
 }
 .event-btn {
-  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
   background: var(--bg-hover);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  font-size: 18px;
   cursor: pointer;
   transition: all 0.15s;
-  text-align: center;
+  text-align: left;
 }
+.event-btn .eb-icon { font-size: 16px; flex-shrink: 0; line-height: 1; }
+.event-btn .eb-label { font-size: 10.5px; color: var(--text-secondary); line-height: 1.2; }
 .event-btn:hover {
   background: var(--accent-muted);
   border-color: var(--accent);
-  transform: scale(1.05);
 }
 .event-btn.selected {
   background: var(--accent-muted);
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
+}
+.event-btn.selected .eb-label { color: var(--text-primary); }
+
+/* ---- Buscador del mapa (pestañas tren / estación / PK) y tablón salidas/llegadas ---- */
+.search-tabs, .board-mode-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.search-tab-btn {
+  flex: 1;
+  padding: 6px 4px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.search-tab-btn.active {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.station-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.board-item {
+  padding: 8px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+.board-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.board-item-sub {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 .search-input {

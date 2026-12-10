@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v6.8
+   AVIZORCECON — MAP MODULE v6.9
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -19,6 +19,18 @@ let activeAlerts = {};
 const drawnCorridors = new Set();  // corredores LD ya dibujados (cache de sesion)
 let routeQueue = [];
 let routeQueueRunning = false;
+
+/* Eventos marcados a mano en el mapa, instalaciones y buscador */
+let eventLayer = null;
+let instalacionesLayer = null;
+let INSTALACIONES = [];
+let selectedEventType = null;
+let placingInstalacion = false;
+let pendingInstalacionLatLng = null;
+let STATIONS = [];
+const STATION_MARKERS = new Map(); // code -> marker Leaflet
+let currentBoardMode = 'salidas';
+let currentBoardStation = null;
 
 const SPAIN = { minLat:35.5, maxLat:43.9, minLng:-9.5, maxLng:4.4 };
 const CANARIAS = { minLat:27.4, maxLat:29.6, minLng:-18.3, maxLng:-13.2 };
@@ -74,6 +86,8 @@ function initMap() {
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   pkLayer = L.layerGroup(); // capa de hitos PK (IGN): apagada por defecto, se activa desde el panel
+  eventLayer = L.layerGroup(); // eventos marcados a mano (policia, averia, etc.): apagada por defecto
+  instalacionesLayer = L.layerGroup(); // talleres/naves/subestaciones: apagada por defecto
   trainLayer = L.markerClusterGroup({
     maxClusterRadius: 65,
     disableClusteringAtZoom: 15,
@@ -90,15 +104,22 @@ function initMap() {
   loadStations();
   loadFleet();
   loadAlerts();
+  loadMapEvents();
+  loadInstalaciones();
   refreshTimer = setInterval(loadFleet, FLEET_INTERVAL);
   alertsTimer = setInterval(loadAlerts, ALERTS_INTERVAL);
   interpTimer = setInterval(tickInterpolation, 100); // 10 fps de interpolacion
 
   wireLayerToggles();
   wireAlertsPanel();
+  wireEventButtons();
+  wireInstalacionesUI();
+  wireMapSearch();
+  wireStationBoard();
   map.on('moveend zoomend', schedulePKReload);
+  map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v6.8] Mapa iniciado');
+  console.log('[AvizorCECON v6.9] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -171,14 +192,18 @@ async function loadAlerts() {
     const json = await r.json();
     const items = json.items || [];
     // Algunos avisos (sobre todo "obras") llevan activos desde hace meses:
-    // se descartan aqui para que el panel muestre solo lo de hoy.
-    const hoyInicio = new Date(); hoyInicio.setHours(0,0,0,0);
-    const deHoy = items.filter(it => getAlertTime(it) >= hoyInicio.getTime());
+    // se descartan aqui para que el panel no se llene de ruido antiguo.
+    // Antes se usaba "desde las 00:00 de hoy", pero eso dejaba fuera avisos
+    // de ayer que siguen siendo relevantes (p.ej. un ascensor averiado desde
+    // ayer por la tarde) y vaciaba zonas enteras (Norte) sin avisos nuevos
+    // justo hoy aunque sigan activos. Se usa una ventana movil de 48h.
+    const corte = Date.now() - 48 * 3600 * 1000;
+    const recientes = items.filter(it => getAlertTime(it) >= corte);
     activeAlerts = {};
-    deHoy.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
+    recientes.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
     updateAlertsFab();
     if (document.getElementById('sidePanel')?.classList.contains('open')) renderAlertsPanel();
-    console.log('[Incidencias] OK —', deHoy.length, 'avisos de hoy (de', items.length, 'totales)');
+    console.log('[Incidencias] OK —', recientes.length, 'avisos de las ultimas 48h (de', items.length, 'totales)');
   } catch(e) {
     console.warn('[Incidencias] Error:', e.message);
   }
@@ -201,6 +226,8 @@ async function loadStations() {
     const stations = (json.stations || []).filter(s =>
       typeof s.latitude === 'number' && typeof s.longitude === 'number' && inSpain(s.latitude, s.longitude)
     );
+    STATIONS = stations;
+    STATION_MARKERS.clear();
     stationLayer.clearLayers();
     stations.forEach(s => {
       const marker = L.circleMarker([s.latitude, s.longitude], {
@@ -208,7 +235,9 @@ async function loadStations() {
       }).bindTooltip(s.name || s.code, { direction:'top', offset:[0,-4] })
         .addTo(stationLayer);
       marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
+      STATION_MARKERS.set(s.code, marker);
     });
+    populateStationBoardSelect();
     console.log('[Estaciones] OK —', stations.length, 'estaciones cargadas');
   } catch(e) {
     console.warn('[Estaciones] Error:', e.message);
@@ -551,7 +580,15 @@ function renderAlertCard(a){
   const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
   const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
   const ts = getAlertTime(a);
-  const hora = ts ? new Date(ts).toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'}) : '';
+  let hora = '';
+  if (ts) {
+    const d = new Date(ts);
+    const hoyInicio = new Date(); hoyInicio.setHours(0,0,0,0);
+    const horaTxt = d.toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'});
+    // Si el aviso no es de hoy, se añade la fecha para no confundirlo con
+    // una hora de hoy (importante ahora que se muestran avisos de hasta 48h).
+    hora = d.getTime() >= hoyInicio.getTime() ? horaTxt : d.toLocaleDateString('es-ES', {day:'2-digit',month:'2-digit'}) + ' ' + horaTxt;
+  }
   const train = a.train
     ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
     : '';
@@ -697,7 +734,7 @@ function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 
 /* Conectar checkboxes del sidebar a las capas */
 function wireLayerToggles(){
-  const map2 = { layerAve:'ave', layerMd:'md', layerCercanias:'cercanias', layerStations:'stations', layerTrains:'trains', layerPK:'pk' };
+  const map2 = { layerAve:'ave', layerMd:'md', layerCercanias:'cercanias', layerStations:'stations', layerTrains:'trains', layerPK:'pk', layerIncidents:'incidents', layerInstalaciones:'instalaciones' };
   Object.keys(map2).forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -711,7 +748,9 @@ function toggleLayer2(name, visible){
     cercanias: [lineLayer],
     trains: [trainLayer],
     stations: [stationLayer],
-    pk: [pkLayer]
+    pk: [pkLayer],
+    incidents: [eventLayer],
+    instalaciones: [instalacionesLayer]
   };
   (groups[name] || []).forEach(l => {
     if (!l) return;
@@ -894,4 +933,340 @@ function buildStationPopup(s) {
       <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día.</p>
     </div>
   `;
+}
+
+/* ==========================================
+   EVENTOS MARCADOS A MANO EN EL MAPA
+   (fuerza publica, averia, circulacion cortada, etc.)
+   Tabla Supabase: map_events. Si aun no existe, se marcan
+   igualmente pero solo para esta sesion (en memoria).
+   ========================================== */
+const EVENT_TYPES = {
+  guard:      { label: 'Fuerza pública',      icon: '👮' },
+  averia:     { label: 'Avería',              icon: '🔧' },
+  corte:      { label: 'Circulación cortada', icon: '🚧' },
+  medical:    { label: 'Asistencia médica',   icon: '🚑' },
+  incidencia: { label: 'Incidencia',          icon: '🔴' },
+  custody:    { label: 'Custodia de tren',    icon: '🔒' },
+  fire:       { label: 'Incendio',            icon: '🔥' },
+  stop:       { label: 'Tren detenido',       icon: '🛑' },
+  intrusion:  { label: 'Persona en vía',      icon: '🚷' },
+  objeto:     { label: 'Objeto en vía',       icon: '📦' },
+  electrico:  { label: 'Avería eléctrica',    icon: '⚡' },
+  alarma:     { label: 'Alarma activada',     icon: '🚨' }
+};
+
+function wireEventButtons(){
+  document.querySelectorAll('.event-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.type;
+      if (selectedEventType === type) {
+        selectedEventType = null;
+        btn.classList.remove('selected');
+      } else {
+        placingInstalacion = false;
+        document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+        selectedEventType = type;
+        btn.classList.add('selected');
+      }
+      const hint = document.getElementById('eventHint');
+      if (hint) hint.textContent = selectedEventType
+        ? `Pulsa en el mapa para marcar: ${EVENT_TYPES[selectedEventType].label}`
+        : 'Selecciona un icono y haz click en el mapa para marcarlo';
+    });
+  });
+}
+
+function onMapClickForPlacement(ev){
+  if (placingInstalacion) {
+    pendingInstalacionLatLng = ev.latlng;
+    openInstalacionModal();
+    return;
+  }
+  if (selectedEventType) addMapEvent(selectedEventType, ev.latlng);
+}
+
+async function loadMapEvents(){
+  try {
+    const r = await supaFetch('map_events?order=created_at.desc&limit=300');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    eventLayer.clearLayers();
+    rows.forEach(row => drawMapEvent(row));
+  } catch(e) {
+    console.warn('[Eventos mapa] tabla aun no existe o sin conexion:', e.message);
+  }
+}
+
+function drawMapEvent(row){
+  const meta = EVENT_TYPES[row.tipo] || { label: row.tipo, icon: '📍' };
+  const marker = L.marker([row.lat, row.lng], {
+    icon: L.divIcon({
+      html: `<div style="font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
+      className: '', iconSize: [26,26], iconAnchor:[13,13]
+    })
+  }).addTo(eventLayer);
+  const hora = row.created_at ? new Date(row.created_at).toLocaleString('es-ES', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+  marker._eventRowId = row.id;
+  marker.bindPopup(`
+    <div class="pk-popup">
+      <h4>${meta.icon} ${esc(meta.label)}</h4>
+      ${row.nota ? `<div class="pk-popup-row"><span>Nota</span><strong>${esc(row.nota)}</strong></div>` : ''}
+      ${hora ? `<div class="pk-popup-row"><span>Marcado</span><strong>${esc(hora)}</strong></div>` : ''}
+      <button class="btn-secondary" style="width:100%;margin-top:6px" onclick="borrarMapEvent('${row.id}')">Eliminar</button>
+    </div>
+  `, { maxWidth:240 });
+}
+
+async function addMapEvent(tipo, latlng){
+  const nota = prompt(`Nota para "${EVENT_TYPES[tipo].label}" (opcional):`) || '';
+  const payload = { tipo, nota, lat: latlng.lat, lng: latlng.lng, created_at: new Date().toISOString() };
+  try {
+    const r = await supaFetch('map_events', { method:'POST', body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    drawMapEvent(rows[0] || { ...payload, id: 'local-' + Date.now() });
+    showStatus('Evento marcado', 'ok');
+  } catch(e) {
+    drawMapEvent({ ...payload, id: 'local-' + Date.now() });
+    showStatus('Marcado solo en esta sesión (falta ejecutar el SQL de map_events)', 'warn');
+  }
+}
+
+async function borrarMapEvent(id){
+  if (String(id).startsWith('local-')) {
+    eventLayer.eachLayer(m => { if (m._eventRowId === id) eventLayer.removeLayer(m); });
+    return;
+  }
+  if (!confirm('¿Eliminar este evento del mapa?')) return;
+  try { await supaFetch(`map_events?id=eq.${id}`, { method:'DELETE' }); } catch(e) {}
+  eventLayer.eachLayer(m => { if (m._eventRowId == id) eventLayer.removeLayer(m); });
+}
+
+/* ==========================================
+   INSTALACIONES (talleres / naves / subestaciones unificadas)
+   Tabla Supabase: instalaciones. No existe fuente publica con
+   estos datos: se dan de alta a mano, pulsando en el mapa.
+   ========================================== */
+const INSTALACION_META = {
+  taller:      { icon: '🔧', label: 'Taller' },
+  nave:        { icon: '🏭', label: 'Nave' },
+  subestacion: { icon: '⚡', label: 'Subestación' }
+};
+
+async function loadInstalaciones(){
+  try {
+    const r = await supaFetch('instalaciones?order=nombre.asc');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    INSTALACIONES = await r.json();
+    instalacionesLayer.clearLayers();
+    INSTALACIONES.forEach(row => drawInstalacion(row));
+  } catch(e) {
+    console.warn('[Instalaciones] tabla aun no existe o sin conexion:', e.message);
+  }
+}
+
+function drawInstalacion(row){
+  const meta = INSTALACION_META[row.tipo] || { icon: '📍', label: row.tipo };
+  const marker = L.marker([row.lat, row.lng], {
+    icon: L.divIcon({
+      html: `<div style="font-size:20px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
+      className: '', iconSize: [24,24], iconAnchor:[12,12]
+    })
+  }).addTo(instalacionesLayer);
+  marker.bindPopup(`
+    <div class="pk-popup">
+      <h4>${meta.icon} ${esc(row.nombre || 'Instalación')}</h4>
+      <div class="pk-popup-row"><span>Tipo</span><strong>${esc(meta.label)}</strong></div>
+      ${row.direccion ? `<div class="pk-popup-row"><span>Dirección</span><strong>${esc(row.direccion)}</strong></div>` : ''}
+      ${row.notas ? `<div class="pk-popup-row"><span>Notas</span><strong>${esc(row.notas)}</strong></div>` : ''}
+    </div>
+  `, { maxWidth:260 });
+}
+
+function wireInstalacionesUI(){
+  document.getElementById('addInstalacionBtn')?.addEventListener('click', () => {
+    placingInstalacion = true;
+    selectedEventType = null;
+    document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+    showStatus('Pulsa en el mapa donde está la instalación', 'info');
+  });
+  document.getElementById('closeInstalacionModal')?.addEventListener('click', closeInstalacionModal);
+  document.getElementById('cancelInstalacionBtn')?.addEventListener('click', closeInstalacionModal);
+  document.getElementById('guardarInstalacionBtn')?.addEventListener('click', guardarInstalacion);
+}
+
+function openInstalacionModal(){
+  placingInstalacion = false;
+  document.getElementById('addInstalacionModal')?.classList.remove('hidden');
+}
+function closeInstalacionModal(){
+  document.getElementById('addInstalacionModal')?.classList.add('hidden');
+  pendingInstalacionLatLng = null;
+  ['instNombre','instDireccion','instNotas'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+}
+
+async function guardarInstalacion(){
+  if (!pendingInstalacionLatLng) return;
+  const nombre = document.getElementById('instNombre')?.value.trim();
+  const tipo = document.getElementById('instTipo')?.value;
+  const direccion = document.getElementById('instDireccion')?.value.trim();
+  const notas = document.getElementById('instNotas')?.value.trim();
+  if (!nombre) { showToast('Ponle un nombre a la instalación', 'error'); return; }
+  const payload = { nombre, tipo, direccion, notas, lat: pendingInstalacionLatLng.lat, lng: pendingInstalacionLatLng.lng, created_at: new Date().toISOString() };
+  try {
+    const r = await supaFetch('instalaciones', { method:'POST', body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    INSTALACIONES.push(rows[0]);
+    drawInstalacion(rows[0]);
+    showToast('Instalación guardada');
+  } catch(e) {
+    drawInstalacion(payload);
+    showToast('Guardada solo en esta sesión (falta ejecutar el SQL de instalaciones)', 'error');
+  }
+  closeInstalacionModal();
+}
+
+/* ==========================================
+   BUSCADOR DEL MAPA: tren / estación / PK
+   ========================================== */
+function wireMapSearch(){
+  document.querySelectorAll('.search-tab-btn[data-stab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.search-tab-btn[data-stab]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const tab = btn.dataset.stab;
+      const panes = { tren:'searchPaneTren', estacion:'searchPaneEstacion', pk:'searchPanePK' };
+      Object.entries(panes).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = k === tab ? '' : 'none';
+      });
+    });
+  });
+  document.getElementById('searchTrenBtn')?.addEventListener('click', searchTrenByNumber);
+  document.getElementById('searchTren')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchTrenByNumber(); });
+  document.getElementById('searchEstacionBtn')?.addEventListener('click', searchEstacionByName);
+  document.getElementById('searchEstacion')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchEstacionByName(); });
+  document.getElementById('searchPKBtn')?.addEventListener('click', searchPKReference);
+  document.getElementById('searchPK')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchPKReference(); });
+}
+
+function searchTrenByNumber(){
+  const q = normTxt(document.getElementById('searchTren')?.value.trim() || '');
+  if (!q) return;
+  let found = null;
+  trainStates.forEach(st => {
+    if (found) return;
+    const code = normTxt(String(st.data?.trainCode || st.data?.id || ''));
+    if (code === q || code.includes(q)) found = st;
+  });
+  if (!found) { showStatus('No hay ningún tren en circulación con ese número ahora mismo', 'warn'); return; }
+  map.setView(found.marker.getLatLng(), 14);
+  found.marker.openPopup();
+}
+
+function searchEstacionByName(){
+  const q = normTxt(document.getElementById('searchEstacion')?.value.trim() || '');
+  if (!q) return;
+  const s = STATIONS.find(st => normTxt(st.name || '').includes(q));
+  if (!s) { showStatus('No se encuentra esa estación', 'warn'); return; }
+  map.setView([s.latitude, s.longitude], 15);
+  const marker = STATION_MARKERS.get(s.code);
+  if (marker) marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup();
+}
+
+function searchPKReference(){
+  const raw = document.getElementById('searchPK')?.value.trim() || '';
+  if (!raw) return;
+  const coordMatch = raw.match(/^(-?\d+(\.\d+)?)[,\s]+(-?\d+(\.\d+)?)$/);
+  let center = null;
+  if (coordMatch) {
+    center = [parseFloat(coordMatch[1]), parseFloat(coordMatch[3])];
+  } else {
+    const s = STATIONS.find(st => normTxt(st.name || '').includes(normTxt(raw)));
+    if (s) center = [s.latitude, s.longitude];
+  }
+  if (!center) { showStatus('No se encuentra esa referencia (estación o lat,lon)', 'warn'); return; }
+  map.setView(center, 15);
+  const cb = document.getElementById('layerPK');
+  if (cb && !cb.checked) { cb.checked = true; toggleLayer2('pk', true); }
+  else schedulePKReload();
+}
+
+/* ==========================================
+   SALIDAS / LLEGADAS de estaciones principales
+   Basado en la flota en vivo (mismo dato que los popups de
+   estacion): no existe endpoint publico de horario completo
+   (confirmado al construir los popups de estacion). La via/anden
+   no viene en los datos de la API: se muestra siempre como "no
+   disponible", nunca se inventa.
+   ========================================== */
+const PRINCIPALES_SLUGS = [
+  'madrid-puerta-de-atocha','madrid-chamartin','barcelona-sants','sevilla-santa-justa',
+  'valencia-joaquin-sorolla','zaragoza-delicias','malaga-maria-zambrano','bilbao-abando',
+  'valladolid-campo-grande','donostia-san-sebastian','alicante-terminal','cordoba-central'
+];
+
+function wireStationBoard(){
+  document.querySelectorAll('.search-tab-btn[data-board]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.search-tab-btn[data-board]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentBoardMode = btn.dataset.board;
+      renderStationBoard();
+    });
+  });
+  document.getElementById('stationBoardSelect')?.addEventListener('change', e => {
+    currentBoardStation = STATIONS.find(s => s.code === e.target.value) || null;
+    renderStationBoard();
+  });
+}
+
+function populateStationBoardSelect(){
+  const sel = document.getElementById('stationBoardSelect');
+  if (!sel) return;
+  let principales = STATIONS.filter(s => PRINCIPALES_SLUGS.includes(s.slug));
+  if (!principales.length) principales = STATIONS.filter(s => s.hasLongDistance).slice(0, 15);
+  principales.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  sel.innerHTML = '<option value="">Elige una estación…</option>' +
+    principales.map(s => `<option value="${esc(s.code)}">${esc(s.name)}</option>`).join('');
+}
+
+function renderStationBoard(){
+  const list = document.getElementById('stationBoardList');
+  if (!list) return;
+  if (!currentBoardStation) { list.innerHTML = '<p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>'; return; }
+  const s = currentBoardStation;
+  const rows = [];
+  trainStates.forEach(st => {
+    const t = st.data;
+    if (!t) return;
+    const isOrigin = t.originCode == s.code;
+    const isDest = t.destinationCode == s.code;
+    const isNext = t.nextStationCode == s.code;
+    const isPrev = t.previousStationCode == s.code;
+    const esSalida = isOrigin || isPrev;
+    const esLlegada = isNext || isDest;
+    if (currentBoardMode === 'salidas' && !esSalida) return;
+    if (currentBoardMode === 'llegadas' && !esLlegada) return;
+    rows.push({
+      ind: t.trainCode || t.id || '',
+      prod: t.productCategory || t.productName || '',
+      ruta: `${t.originName || '?'} → ${t.destinationName || '?'}`,
+      hora: t.nextStationArrival ? new Date(t.nextStationArrival).toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'}) : '',
+      retraso: t.delayMinutes
+    });
+  });
+  if (!rows.length) {
+    list.innerHTML = `<p class="empty-state">Sin ${currentBoardMode} en vivo ahora mismo para esta estación.</p>`;
+    return;
+  }
+  list.innerHTML = rows.map(r => `
+    <div class="board-item">
+      <div class="board-item-head"><span>${esc(r.prod)} ${esc(r.ind)}</span>${r.hora ? `<span>${esc(r.hora)}</span>` : ''}</div>
+      <div class="board-item-sub">${esc(r.ruta)}${r.retraso > 0 ? ` · +${r.retraso} min` : ''}</div>
+      <div class="board-item-sub">Vía: no disponible en la fuente de datos</div>
+    </div>
+  `).join('');
 }

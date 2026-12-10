@@ -33,7 +33,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v6.8</span>
+          <span class="logo-version">v6.9</span>
         </div>
       </div>
     </div>
@@ -147,46 +147,68 @@
               <span>Eventos activos</span>
             </label>
             <label class="toggle-row">
-              <input type="checkbox" id="layerWorkshops">
+              <input type="checkbox" id="layerInstalaciones">
               <span class="toggle-track"></span>
-              <span>Talleres / Naves</span>
+              <span>Instalaciones (talleres, naves, subestaciones)</span>
             </label>
-            <label class="toggle-row">
-              <input type="checkbox" id="layerSubstations">
-              <span class="toggle-track"></span>
-              <span>Subestaciones</span>
-            </label>
+          </div>
+
+          <div class="sidebar-section">
+            <h3>Instalaciones</h3>
+            <button class="btn-secondary" id="addInstalacionBtn" style="width:100%">+ Añadir instalación</button>
+            <p class="hint">Elige el tipo, pulsa el botón y luego haz click en el mapa donde está. Se guarda con la dirección que le pongas.</p>
           </div>
 
           <div class="sidebar-section">
             <h3>Añadir evento</h3>
             <div class="event-buttons">
-              <button class="event-btn" data-type="guard" title="Vigilante">👮</button>
-              <button class="event-btn" data-type="fire" title="Incendio">🔥</button>
-              <button class="event-btn" data-type="medical" title="Médico">🚑</button>
-              <button class="event-btn" data-type="accident" title="Accidente">⚠️</button>
-              <button class="event-btn" data-type="custody" title="Custodia">🔒</button>
-              <button class="event-btn" data-type="stop" title="Tren detenido">🛑</button>
+              <button class="event-btn" data-type="guard"><span class="eb-icon">👮</span><span class="eb-label">Fuerza pública</span></button>
+              <button class="event-btn" data-type="averia"><span class="eb-icon">🔧</span><span class="eb-label">Avería</span></button>
+              <button class="event-btn" data-type="corte"><span class="eb-icon">🚧</span><span class="eb-label">Circulación cortada</span></button>
+              <button class="event-btn" data-type="medical"><span class="eb-icon">🚑</span><span class="eb-label">Asist. médica</span></button>
+              <button class="event-btn" data-type="incidencia"><span class="eb-icon">🔴</span><span class="eb-label">Incidencia</span></button>
+              <button class="event-btn" data-type="custody"><span class="eb-icon">🔒</span><span class="eb-label">Custodia de tren</span></button>
+              <button class="event-btn" data-type="fire"><span class="eb-icon">🔥</span><span class="eb-label">Incendio</span></button>
+              <button class="event-btn" data-type="stop"><span class="eb-icon">🛑</span><span class="eb-label">Tren detenido</span></button>
+              <button class="event-btn" data-type="intrusion"><span class="eb-icon">🚷</span><span class="eb-label">Persona en vía</span></button>
+              <button class="event-btn" data-type="objeto"><span class="eb-icon">📦</span><span class="eb-label">Objeto en vía</span></button>
+              <button class="event-btn" data-type="electrico"><span class="eb-icon">⚡</span><span class="eb-label">Avería eléctrica</span></button>
+              <button class="event-btn" data-type="alarma"><span class="eb-icon">🚨</span><span class="eb-label">Alarma activada</span></button>
             </div>
-            <p class="hint">Selecciona un icono y haz click en el mapa</p>
+            <p class="hint" id="eventHint">Selecciona un icono y haz click en el mapa para marcarlo</p>
           </div>
 
           <div class="sidebar-section">
-            <h3>Buscar PK / Estación</h3>
-            <input type="text" id="pkSearch" placeholder="Ej: PK 45.3 o Atocha" class="search-input">
-            <button class="btn-secondary" id="pkSearchBtn">Buscar</button>
+            <h3>Buscar en el mapa</h3>
+            <div class="search-tabs">
+              <button class="search-tab-btn active" data-stab="tren">Tren</button>
+              <button class="search-tab-btn" data-stab="estacion">Estación</button>
+              <button class="search-tab-btn" data-stab="pk">PK</button>
+            </div>
+            <div class="search-tab-pane" id="searchPaneTren">
+              <input type="text" id="searchTren" class="search-input" placeholder="Nº de circulación, ej: 03847">
+              <button class="btn-secondary" id="searchTrenBtn" style="width:100%">Buscar tren</button>
+            </div>
+            <div class="search-tab-pane" id="searchPaneEstacion" style="display:none">
+              <input type="text" id="searchEstacion" class="search-input" placeholder="Nombre de estación, ej: Atocha">
+              <button class="btn-secondary" id="searchEstacionBtn" style="width:100%">Buscar estación</button>
+            </div>
+            <div class="search-tab-pane" id="searchPanePK" style="display:none">
+              <input type="text" id="searchPK" class="search-input" placeholder="Estación de referencia o lat,lon">
+              <button class="btn-secondary" id="searchPKBtn" style="width:100%">Ir y ver hitos PK</button>
+              <p class="hint">No hay ninguna fuente pública que relacione un nº de PK exacto con su ubicación: esto centra el mapa en la zona indicada y activa ahí la capa de hitos del IGN.</p>
+            </div>
           </div>
 
-          <!-- Train status legend -->
           <div class="sidebar-section">
-            <h3>Tipo de tren</h3>
-            <div class="legend">
-              <span class="legend-dot" style="background:#dc3545"></span><span>AVE</span>
-              <span class="legend-dot" style="background:#ff6b35"></span><span>Alvia</span>
-              <span class="legend-dot" style="background:#e83e8c"></span><span>Avant</span>
-              <span class="legend-dot" style="background:#ffc107"></span><span>Media Distancia</span>
-              <span class="legend-dot" style="background:#28a745"></span><span>Regional</span>
-              <span class="legend-dot" style="background:#17a2b8"></span><span>Cercanías</span>
+            <h3>Salidas / Llegadas</h3>
+            <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
+            <div class="board-mode-tabs">
+              <button class="search-tab-btn active" data-board="salidas">Salidas</button>
+              <button class="search-tab-btn" data-board="llegadas">Llegadas</button>
+            </div>
+            <div id="stationBoardList" class="station-board-list">
+              <p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>
             </div>
           </div>
 
@@ -257,6 +279,41 @@
           <div class="side-panel-body" id="twitterEmbedContainer" style="padding:8px;"></div>
         </div>
       </aside>
+
+      <!-- Modal: añadir instalación (taller / nave / subestación) en el punto pulsado del mapa -->
+      <div id="addInstalacionModal" class="modal hidden">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h3>Nueva instalación</h3>
+            <button class="modal-close" id="closeInstalacionModal">✕</button>
+          </div>
+          <p class="hint">Se guarda en el punto donde has pulsado en el mapa.</p>
+          <div class="form-group">
+            <label>Nombre</label>
+            <input type="text" id="instNombre" placeholder="Ej: Taller de Vicálvaro">
+          </div>
+          <div class="form-group">
+            <label>Tipo</label>
+            <select id="instTipo">
+              <option value="taller">Taller</option>
+              <option value="nave">Nave</option>
+              <option value="subestacion">Subestación</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Dirección</label>
+            <input type="text" id="instDireccion" placeholder="Calle, nº, ciudad">
+          </div>
+          <div class="form-group">
+            <label>Notas (opcional)</label>
+            <input type="text" id="instNotas" placeholder="Observaciones">
+          </div>
+          <div class="form-actions">
+            <button class="btn-secondary" id="cancelInstalacionBtn">Cancelar</button>
+            <button class="btn-primary" id="guardarInstalacionBtn">Guardar</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- MODULE 2: INCIDENTS -->
@@ -680,7 +737,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211A"></script>
+  <script src="modules/map.js?v=20261211B"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
