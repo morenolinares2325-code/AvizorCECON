@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v9.1</span>
+          <span class="logo-version">v9.2</span>
         </div>
       </div>
     </div>
@@ -46,13 +46,6 @@
         <span class="nav-btn-text">
           <span class="nav-btn-title">Mapa Ferroviario</span>
           <span class="nav-btn-sub">Tráfico y red en vivo</span>
-        </span>
-      </button>
-      <button class="nav-btn" data-module="estaciones">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a8 8 0 0 0-8 8c0 5.5 8 12 8 12s8-6.5 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
-        <span class="nav-btn-text">
-          <span class="nav-btn-title">Estaciones</span>
-          <span class="nav-btn-sub">Llegadas / salidas</span>
         </span>
       </button>
       <button class="nav-btn" data-module="incidents">
@@ -311,36 +304,6 @@
           <div class="form-actions">
             <button class="btn-secondary" id="cancelInstalacionBtn">Cancelar</button>
             <button class="btn-primary" id="guardarInstalacionBtn">Guardar</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- MODULE: ESTACIONES (llegadas/salidas) -->
-    <section id="mod-estaciones" class="module">
-      <div class="module-layout">
-        <div class="module-header">
-          <h2>Estaciones — Llegadas / Salidas</h2>
-          <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
-        </div>
-        <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) de las estaciones principales — no es el horario oficial completo del día, y esta fuente no da el número de vía/andén, así que no se muestra aquí (para no inventarlo). Se actualiza sola cada 20s mientras está abierta.</p>
-
-        <div class="estaciones-picker">
-          <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
-        </div>
-
-        <div class="station-board-columns">
-          <div class="station-board-col">
-            <h3 class="station-board-col-title board-salidas">Salidas</h3>
-            <div id="stationBoardSalidas" class="station-board-list">
-              <p class="empty-state">Elige una estación para ver sus próximas salidas.</p>
-            </div>
-          </div>
-          <div class="station-board-col">
-            <h3 class="station-board-col-title board-llegadas">Llegadas</h3>
-            <div id="stationBoardLlegadas" class="station-board-list">
-              <p class="empty-state">Elige una estación para ver sus próximas llegadas.</p>
-            </div>
           </div>
         </div>
       </div>
@@ -765,7 +728,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211T"></script>
+  <script src="modules/map.js?v=20261211U"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.1
+   AVIZORCECON — MAP MODULE v9.2
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -120,7 +120,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.1] Mapa iniciado');
+  console.log('[AvizorCECON v9.2] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -340,135 +340,8 @@ function updateTrains(trains) {
   // con los datos que acaban de llegar — NO sigue al tren por el mapa,
   // así que no hay nada que pueda desincronizarse o quedar invisible.
   renderTrainInfoCard();
-
-  // Igual para el tablon de Salidas/Llegadas de la pagina de Estaciones,
-  // si esta abierta con una estacion elegida.
-  if (typeof renderStationBoard === 'function') renderStationBoard();
 }
 
-/* ==========================================
-   MODULO ESTACIONES — panel de llegadas/salidas en una pagina propia,
-   con Salidas y Llegadas en dos columnas (estilo panel de estacion).
-   Solo estaciones "principales" (serviceLevel 1 en la API de
-   RadarDeTrenes: grandes nudos y capitales, ~145 de las 1500+ que
-   hay en total) para que el desplegable no sea interminable.
-   NOTA: la via/anden no viene en esta API, asi que nunca se inventa
-   aqui (se avisa de ello en el hint de la pagina).
-   ========================================== */
-let estacionesWired = false;
-
-function initEstaciones(){
-  poblarSelectorEstaciones();
-  if (estacionesWired) return;
-  estacionesWired = true;
-  document.getElementById('stationBoardSelect')?.addEventListener('change', renderStationBoard);
-}
-
-function poblarSelectorEstaciones(){
-  const sel = document.getElementById('stationBoardSelect');
-  if (!sel || !STATIONS.length || sel.options.length > 1) return;
-  STATIONS
-    .filter(s => s.serviceLevel === 1)
-    .sort((a,b) => (a.name||'').localeCompare(b.name||'', 'es'))
-    .forEach(s => {
-      const opt = document.createElement('option');
-      opt.value = s.code;
-      opt.textContent = s.name || s.code;
-      sel.appendChild(opt);
-    });
-}
-
-/* Clase de color segun el retraso, reutilizada en las filas del panel */
-function delayClass(mins){
-  if (mins == null) return '';
-  if (mins >= 15) return 'board-delay-rojo';
-  if (mins > 0) return 'board-delay-ambar';
-  return 'board-delay-verde';
-}
-function delayLabel(mins){
-  if (mins == null) return '—';
-  if (mins > 0) return `+${mins} min`;
-  return 'En hora';
-}
-
-function buildBoardRowHTML(r){
-  return `
-    <div class="board-row">
-      <span class="board-badge" style="background:${r.color}">${esc(r.prod)}</span>
-      <div class="board-info">
-        <div class="board-route">${esc(r.ruta)}</div>
-        <div class="board-sub">Tren ${esc(r.ind)} · ${esc(r.estado)}</div>
-      </div>
-      <span class="board-delay ${delayClass(r.retraso)}">${delayLabel(r.retraso)}</span>
-    </div>`;
-}
-
-function renderStationBoard(){
-  const elSalidas = document.getElementById('stationBoardSalidas');
-  const elLlegadas = document.getElementById('stationBoardLlegadas');
-  const sel = document.getElementById('stationBoardSelect');
-  if (!elSalidas || !elLlegadas || !sel) return;
-  const code = sel.value;
-  if (!code) {
-    elSalidas.innerHTML = '<p class="empty-state">Elige una estación para ver sus próximas salidas.</p>';
-    elLlegadas.innerHTML = '<p class="empty-state">Elige una estación para ver sus próximas llegadas.</p>';
-    return;
-  }
-  const s = STATIONS.find(x => x.code === code);
-  const nombre = s ? s.name : 'esta estación';
-
-  const salidas = [];
-  const llegadas = [];
-  trainStates.forEach(st => {
-    const t = st.data;
-    if (!t) return;
-    const isOrigin = t.originCode == code;
-    const isDest = t.destinationCode == code;
-    const isNext = t.nextStationCode == code;
-    const isPrev = t.previousStationCode == code;
-    if (!isOrigin && !isDest && !isNext && !isPrev) return;
-
-    const base = {
-      ind: t.trainCode || t.id || '',
-      prod: t.productCategory || t.productName || '',
-      color: col(t),
-      retraso: t.delayMinutes
-    };
-
-    if (isOrigin || isPrev) {
-      salidas.push({
-        ...base,
-        ruta: `→ ${t.destinationName || '?'}`,
-        estado: isOrigin ? 'Origen · sale de aquí' : 'Ya ha salido de aquí',
-        orden: isOrigin ? 0 : 1
-      });
-    }
-    if (isNext || isDest) {
-      let estado = isDest ? 'Destino final' : 'Próxima parada';
-      let hora = '';
-      if (isNext && t.nextStationArrival) {
-        hora = new Date(t.nextStationArrival).toLocaleTimeString('es-ES', { hour:'2-digit', minute:'2-digit' });
-        estado += ' · ' + hora;
-      }
-      llegadas.push({
-        ...base,
-        ruta: `${t.originName || '?'} →`,
-        estado,
-        orden: hora ? new Date(t.nextStationArrival).getTime() : Infinity
-      });
-    }
-  });
-
-  salidas.sort((a,b) => a.orden - b.orden);
-  llegadas.sort((a,b) => a.orden - b.orden);
-
-  elSalidas.innerHTML = salidas.length
-    ? salidas.map(buildBoardRowHTML).join('')
-    : `<p class="empty-state">Sin salidas en vivo detectadas ahora mismo en ${esc(nombre)}.</p>`;
-  elLlegadas.innerHTML = llegadas.length
-    ? llegadas.map(buildBoardRowHTML).join('')
-    : `<p class="empty-state">Sin llegadas en vivo detectadas ahora mismo en ${esc(nombre)}.</p>`;
-}
 
 /* ========== PANEL FIJO DE INFO DEL TREN SELECCIONADO ==========
    A propósito no es un popup de Leaflet enganchado al marcador: un tren

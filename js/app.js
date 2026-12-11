@@ -46,7 +46,6 @@ function switchModule(id) {
 
   // Inicializar módulo al mostrarlo
   if (id === 'map' && window.initMap) initMap();
-  if (id === 'estaciones' && window.initEstaciones) initEstaciones();
   if (id === 'incidents' && window.initIncidents) initIncidents();
   if (id === 'operations' && window.initOperations) initOperations();
   if (id === 'assistant' && window.initAssistant) initAssistant();
