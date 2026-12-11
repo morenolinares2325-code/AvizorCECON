@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v8.7
+   AVIZORCECON — MAP MODULE v8.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -85,7 +85,7 @@ function initMap() {
   lineLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
   pkLayer = L.layerGroup(); // capa de hitos PK (IGN): apagada por defecto, se activa desde el panel
-  eventLayer = L.layerGroup(); // eventos marcados a mano (policia, averia, etc.): apagada por defecto
+  eventLayer = L.layerGroup().addTo(map); // eventos marcados a mano (policia, averia, etc.): siempre visible, ya no tiene checkbox propio
   instalacionesLayer = L.layerGroup(); // talleres/naves/subestaciones: apagada por defecto
   instalacionesOsmLayer = L.layerGroup();
   trainLayer = L.markerClusterGroup({
@@ -114,12 +114,13 @@ function initMap() {
   wireAlertsPanel();
   wireEventButtons();
   wireInstalacionesUI();
+  wireEventIconSize();
   wireMapSearch();
   map.on('moveend zoomend', schedulePKReload);
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v8.7] Mapa iniciado');
+  console.log('[AvizorCECON v8.8] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1102,8 +1103,8 @@ function drawMapEvent(row){
   const meta = EVENT_TYPES[row.tipo] || { label: row.tipo, icon: '📍' };
   const marker = L.marker([row.lat, row.lng], {
     icon: L.divIcon({
-      html: `<div style="font-size:22px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
-      className: '', iconSize: [26,26], iconAnchor:[13,13]
+      html: `<div class="map-event-icon" style="font-size:var(--event-icon-size,22px);line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
+      className: '', iconSize: [34,34], iconAnchor:[17,17]
     })
   }).addTo(eventLayer);
   const hora = row.created_at ? new Date(row.created_at).toLocaleString('es-ES', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -1182,6 +1183,30 @@ function drawInstalacion(row){
       ${row.notas ? `<div class="pk-popup-row"><span>Notas</span><strong>${esc(row.notas)}</strong></div>` : ''}
     </div>
   `, { maxWidth:260 });
+}
+
+/* Tamaño de los emoticonos de eventos en el mapa: ajustable porque a
+   veces, con el mapa alejado, se ven muy pequeños. Se guarda en
+   localStorage para que no haya que reajustarlo cada vez. */
+const EVENT_ICON_SIZE_KEY = 'avizor_event_icon_size';
+function wireEventIconSize(){
+  const range = document.getElementById('eventIconSizeRange');
+  const valueLabel = document.getElementById('eventIconSizeValue');
+  if (!range) return;
+  const guardado = parseInt(localStorage.getItem(EVENT_ICON_SIZE_KEY), 10);
+  const inicial = (!isNaN(guardado) && guardado >= 16 && guardado <= 40) ? guardado : 22;
+  aplicarEventIconSize(inicial);
+  range.value = String(inicial);
+  if (valueLabel) valueLabel.textContent = inicial + 'px';
+  range.addEventListener('input', () => {
+    const v = parseInt(range.value, 10);
+    aplicarEventIconSize(v);
+    if (valueLabel) valueLabel.textContent = v + 'px';
+    localStorage.setItem(EVENT_ICON_SIZE_KEY, String(v));
+  });
+}
+function aplicarEventIconSize(px){
+  document.documentElement.style.setProperty('--event-icon-size', px + 'px');
 }
 
 function wireInstalacionesUI(){

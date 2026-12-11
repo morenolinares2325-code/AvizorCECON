@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.7</span>
+          <span class="logo-version">v8.8</span>
         </div>
       </div>
     </div>
@@ -149,26 +149,25 @@
               <span class="toggle-track"></span>
               <span>Puntos kilométricos (PK)</span>
             </label>
-            <label class="toggle-row">
-              <input type="checkbox" id="layerIncidents">
-              <span class="toggle-track"></span>
-              <span>Eventos activos</span>
-            </label>
-            <label class="toggle-row">
-              <input type="checkbox" id="layerInstalaciones">
-              <span class="toggle-track"></span>
-              <span>Instalaciones (talleres, naves, subestaciones)</span>
-            </label>
+            <div class="toggle-row-with-action" title="Talleres, naves/cocheras y subestaciones de tracción: se cargan automáticamente de OpenStreetMap al acercar el zoom (dato colaborativo, no oficial de Adif).">
+              <label class="toggle-row">
+                <input type="checkbox" id="layerInstalaciones">
+                <span class="toggle-track"></span>
+                <span>Instalaciones (talleres, naves, subestaciones)</span>
+              </label>
+              <button class="btn-icon-sm" id="addInstalacionBtn" title="Añadir instalación a mano">+</button>
+            </div>
           </div>
 
           <div class="sidebar-section">
-            <h3>Instalaciones</h3>
-            <p class="hint">Talleres, naves/cocheras y subestaciones de tracción se cargan automáticamente de OpenStreetMap al acercar el zoom (dato colaborativo, no oficial de Adif). Si falta alguna, añádela a mano:</p>
-            <button class="btn-secondary" id="addInstalacionBtn" style="width:100%">+ Añadir instalación</button>
-          </div>
-
-          <div class="sidebar-section">
-            <h3>Añadir evento</h3>
+            <h3>Emoticonos de eventos</h3>
+            <div class="icon-size-row">
+              <span>Tamaño del icono en el mapa</span>
+              <div class="icon-size-controls">
+                <input type="range" id="eventIconSizeRange" min="16" max="40" step="2" value="22">
+                <span id="eventIconSizeValue">22px</span>
+              </div>
+            </div>
             <div class="event-buttons">
               <button class="event-btn" data-type="guard"><span class="eb-icon">👮</span><span class="eb-label">Fuerza pública</span></button>
               <button class="event-btn" data-type="averia"><span class="eb-icon">🔧</span><span class="eb-label">Avería</span></button>
@@ -744,7 +743,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211P"></script>
+  <script src="modules/map.js?v=20261211Q"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
