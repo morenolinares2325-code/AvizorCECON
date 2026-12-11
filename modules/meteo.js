@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — METEOROLOGÍA v7.7
+   AVIZORCECON — METEOROLOGÍA v7.8
    Fuente: Open-Meteo (gratuita, sin clave, API publica
    con CORS, comprobado en vivo). Da condiciones actuales,
    pronóstico horario (próximas 12h) y previsión de 3 dias
@@ -83,14 +83,13 @@ async function initMeteo(){
   }
 
   try {
-    // Las 10 ciudades se piden con un pequeño retraso entre cada una
-    // (en vez de todas a la vez) para no disparar el límite de
-    // peticiones por minuto de Open-Meteo (HTTP 429).
-    const resultados = [];
-    for (let i = 0; i < METEO_PUNTOS.length; i++) {
-      resultados.push(await fetchMeteoPunto(METEO_PUNTOS[i]));
-      if (i < METEO_PUNTOS.length - 1) await esperar(180);
-    }
+    // Las 10 ciudades se piden en UNA sola llamada (Open-Meteo admite
+    // varias coordenadas separadas por comas y devuelve un array).
+    // Antes se hacian 10 peticiones por separado, lo que disparaba el
+    // limite de peticiones por minuto de Open-Meteo (HTTP 429),
+    // sobre todo en redes corporativas donde muchos usuarios
+    // comparten la misma IP de salida (p.ej. detras de un proxy).
+    const resultados = await fetchMeteoTodos();
     grid.innerHTML = resultados.map(renderMeteoCard).join('');
     initMeteoMap(resultados);
     guardarMeteoCache(resultados);
@@ -115,20 +114,25 @@ function guardarMeteoCache(resultados){
   try { sessionStorage.setItem(METEO_CACHE_KEY, JSON.stringify({ ts: Date.now(), resultados })); } catch {}
 }
 
-async function fetchMeteoPunto(p, intentos = 2){
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
+async function fetchMeteoTodos(intentos = 3){
+  const lats = METEO_PUNTOS.map(p => p.lat).join(',');
+  const lons = METEO_PUNTOS.map(p => p.lon).join(',');
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}` +
     `&current=temperature_2m,wind_speed_10m,wind_gusts_10m,weather_code,precipitation` +
     `&hourly=temperature_2m,weather_code,wind_gusts_10m,precipitation` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max` +
     `&timezone=Europe%2FMadrid&forecast_days=3`;
-  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
   if (r.status === 429 && intentos > 0) {
-    await esperar(1200);
-    return fetchMeteoPunto(p, intentos - 1);
+    await esperar(1500);
+    return fetchMeteoTodos(intentos - 1);
   }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const json = await r.json();
-  return { punto: p, data: json };
+  // Con varias coordenadas, Open-Meteo devuelve un array (uno por punto,
+  // en el mismo orden en que se pidieron); con una sola, un objeto suelto.
+  const lista = Array.isArray(json) ? json : [json];
+  return METEO_PUNTOS.map((p, i) => ({ punto: p, data: lista[i] }));
 }
 
 /* Próximas 12h a partir de la hora actual, cada 2h (6 franjas) */
