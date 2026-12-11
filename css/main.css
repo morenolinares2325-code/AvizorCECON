@@ -952,7 +952,7 @@ select option { background: var(--bg-elevated); }
 /* ---- ASSISTANT MODULE ---- */
 .assistant-layout {
   display: grid;
-  grid-template-columns: 1fr 220px;
+  grid-template-columns: 1fr 300px;
   height: 100%;
   overflow: hidden;
 }
@@ -967,9 +967,9 @@ select option { background: var(--bg-elevated); }
 .chat-hero {
   position: relative;
   flex-shrink: 0;
-  width: min(100%, 460px);
+  width: min(100%, 640px);
   aspect-ratio: 1659 / 858;
-  margin: 12px auto 0;
+  margin: 12px 0 0 20px;
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -1045,10 +1045,17 @@ select option { background: var(--bg-elevated); }
 .chat-input-row {
   display: flex;
   gap: 10px;
-  padding: 16px 20px;
-  border-top: 1px solid var(--border);
+  margin: 0 16px 16px;
+  padding: 14px 18px;
+  border: 2px solid var(--green);
+  border-radius: 14px;
   background: var(--bg-surface);
   flex-shrink: 0;
+  animation: chatInputGlow 3s ease-in-out infinite;
+}
+@keyframes chatInputGlow {
+  0%, 100% { border-color: var(--green); box-shadow: 0 0 12px rgba(63,185,80,0.4); }
+  50%      { border-color: #f0a500;      box-shadow: 0 0 12px rgba(240,165,0,0.4); }
 }
 .chat-input-row input {
   flex: 1;
