@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.3</span>
+          <span class="logo-version">v8.4</span>
         </div>
       </div>
     </div>
@@ -601,15 +601,13 @@
 
     <!-- MODULE 5: METEOROLOGÍA -->
     <section id="mod-meteo" class="module">
-      <div class="module-layout">
-        <div class="module-header">
-          <h2>Meteorología</h2>
-          <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
+      <div class="module-layout module-layout-flush">
+        <div class="meteo-map-wrap">
+          <button class="btn-secondary back-to-map-btn meteo-back-float" data-module="map">&larr; Volver al mapa</button>
+          <iframe id="meteoWindy" class="meteo-map" style="border:0"
+            src="https://embed.windy.com/embed2.html?lat=40.2&lon=-3.6&zoom=6&level=surface&overlay=rain&product=ecmwf&menu=true&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=true&detailLat=40.2&detailLon=-3.6&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
+            loading="lazy"></iframe>
         </div>
-        <p class="hint" id="meteoFuente">Mapa de Windy en vivo — nubes, lluvia, viento, temperatura, presión y más. Usa el menú del propio mapa (arriba a la izquierda) para cambiar de capa, modelo o altura, y la barra inferior para mover la hora del pronóstico. Pincha en cualquier punto para ver el detalle horario de ese sitio.</p>
-        <iframe id="meteoWindy" class="meteo-map" style="border:0"
-          src="https://embed.windy.com/embed2.html?lat=40.2&lon=-3.6&zoom=6&level=surface&overlay=rain&product=ecmwf&menu=true&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=true&detailLat=40.2&detailLon=-3.6&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
-          loading="lazy"></iframe>
       </div>
     </section>
 
@@ -740,11 +738,11 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211L"></script>
+  <script src="modules/map.js?v=20261211M"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
-  <script src="modules/meteo.js?v=20261211L"></script>
+  <script src="modules/meteo.js?v=20261211M"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

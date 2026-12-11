@@ -2112,13 +2112,29 @@ select option { background: var(--bg-elevated); }
 /* ==========================================
    METEOROLOGÍA
    ========================================== */
-/* Mapa de Windy incrustado (iframe) — ocupa toda la sección */
+/* Mapa de Windy incrustado (iframe) — ocupa TODA la seccion,
+   sin cabecera ni texto, para maximizar el espacio del mapa */
+.module-layout-flush {
+  padding: 0;
+  gap: 0;
+}
+.meteo-map-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
 .meteo-map {
   width: 100%;
-  flex: 1 1 auto; /* ocupa todo el espacio vertical restante de la sección */
-  min-height: 420px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  margin-top: 4px;
+  height: 100%;
+  flex: 1 1 auto;
+  border: none;
   background: var(--bg-elevated);
+}
+.meteo-back-float {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35);
 }
