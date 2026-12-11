@@ -2345,27 +2345,31 @@ select option { background: var(--bg-elevated); }
 .rail-link-sub { font-size: 11px; color: var(--text-secondary); font-family: monospace; }
 .rail-link-arrow { font-size: 15px; color: var(--tile-glow); flex-shrink: 0; }
 
-/* ---- Selector de estilo visual del mapa (topbar, junto al operador) ---- */
-.map-style-picker { position: relative; }
+/* ---- Selector de estilo visual del mapa (topbar, junto al operador) ----
+   El menu usa position:fixed y se coloca con JS (ver wireMapStylePicker en
+   map.js) justo debajo del boton, calculando su posicion real en pantalla.
+   Asi no depende de que ningun contenedor por encima tenga overflow:visible
+   ni de ningun contexto de apilamiento (z-index) intermedio: siempre queda
+   por delante de todo. */
+.map-style-btn { width: auto; padding: 0 8px; gap: 3px; }
+.map-style-chevron { opacity: 0.75; flex-shrink: 0; }
 .map-style-menu {
   display: none;
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 200px;
+  position: fixed;
+  min-width: 210px;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 10px);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6);
   padding: 6px;
-  z-index: 2000;
+  z-index: 99999;
   flex-direction: column;
   gap: 2px;
 }
 .map-style-menu.open { display: flex; }
 .map-style-opt {
   text-align: left;
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: transparent;
   border: none;
   border-radius: var(--radius);

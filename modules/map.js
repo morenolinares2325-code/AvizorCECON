@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.8
+   AVIZORCECON — MAP MODULE v9.9
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -89,23 +89,43 @@ function wireMapStylePicker(){
   const btn = document.getElementById('mapStyleBtn');
   const menu = document.getElementById('mapStyleMenu');
   if (!btn || !menu) return;
-  menu.innerHTML = Object.keys(MAP_STYLES).map(key => {
-    const activeCls = (getMapStylePref() === key) ? ' active' : '';
-    return `<button class="map-style-opt${activeCls}" data-style="${key}">${MAP_STYLES[key].label}</button>`;
-  }).join('');
+
+  function renderMenuOptions(){
+    menu.innerHTML = Object.keys(MAP_STYLES).map(key => {
+      const activeCls = (getMapStylePref() === key) ? ' active' : '';
+      return `<button class="map-style-opt${activeCls}" data-style="${key}">${MAP_STYLES[key].label}</button>`;
+    }).join('');
+    menu.querySelectorAll('.map-style-opt').forEach(opt => {
+      opt.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setMapStyle(opt.dataset.style);
+        renderMenuOptions();
+        menu.classList.remove('open');
+      });
+    });
+  }
+  renderMenuOptions();
+
+  function positionMenu(){
+    // Fixed en viewport: se calcula aqui para que el menu quede siempre
+    // justo debajo del boton y nunca se recorte ni quede mal colocado,
+    // sea cual sea el contexto (overflow/zoom) del contenedor del boton.
+    const r = btn.getBoundingClientRect();
+    menu.style.top = Math.round(r.bottom + 6) + 'px';
+    menu.style.right = Math.round(window.innerWidth - r.right) + 'px';
+  }
+
   btn.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    menu.classList.toggle('open');
+    const willOpen = !menu.classList.contains('open');
+    if (willOpen) positionMenu();
+    menu.classList.toggle('open', willOpen);
   });
-  menu.querySelectorAll('.map-style-opt').forEach(opt => {
-    opt.addEventListener('click', () => {
-      setMapStyle(opt.dataset.style);
-      menu.querySelectorAll('.map-style-opt').forEach(o => o.classList.remove('active'));
-      opt.classList.add('active');
-      menu.classList.remove('open');
-    });
+  window.addEventListener('resize', () => { if (menu.classList.contains('open')) positionMenu(); });
+  document.addEventListener('click', (ev) => {
+    if (ev.target === btn || btn.contains(ev.target) || menu.contains(ev.target)) return;
+    menu.classList.remove('open');
   });
-  document.addEventListener('click', () => menu.classList.remove('open'));
 }
 
 function initMap() {
@@ -180,7 +200,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.8] Mapa iniciado');
+  console.log('[AvizorCECON v9.9] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -337,7 +357,13 @@ function updateTrains(trains) {
     const id = t.id || t.trainCode;
     if (!id) return;
     seen.add(id);
-    const newPos = [t.latitude, t.longitude];
+    // La API da la posicion GPS cruda (t.latitude/t.longitude) y, cuando el
+    // map-matching ha tenido exito, tambien una posicion "encajada" a la via
+    // real (t.snapped.lat/lon) que es mas fiable: el GPS crudo puede tener
+    // ruido/deriva (tuneles, curvas, doble via) y hacia que el tren pareciera
+    // ir "flotando" fuera de la via. Si hay snapped la usamos; si no, el GPS.
+    const hasSnapped = t.snapped && typeof t.snapped.lat === 'number' && typeof t.snapped.lon === 'number';
+    const newPos = hasSnapped ? [t.snapped.lat, t.snapped.lon] : [t.latitude, t.longitude];
 
     // (El trazado de Larga Distancia ya no se dibuja tren a tren: se usa la
     // red fija de Alta Velocidad / Media Distancia cargada en loadStaticNetwork)
