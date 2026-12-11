@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — METEOROLOGÍA v7.8
+   AVIZORCECON — METEOROLOGÍA v7.9
    Fuente: Open-Meteo (gratuita, sin clave, API publica
    con CORS, comprobado en vivo). Da condiciones actuales,
    pronóstico horario (próximas 12h) y previsión de 3 dias

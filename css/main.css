@@ -2207,6 +2207,7 @@ select option { background: var(--bg-elevated); }
 .meteo-map {
   width: 100%;
   height: 420px;
+  flex: 0 0 420px; /* evita que flexbox lo encoja a casi 0 cuando el contenido no cabe */
   border-radius: var(--radius);
   border: 1px solid var(--border);
   margin-top: 12px;
