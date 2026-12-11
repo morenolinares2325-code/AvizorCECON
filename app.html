@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.5</span>
+          <span class="logo-version">v8.6</span>
         </div>
       </div>
     </div>
@@ -224,6 +224,12 @@
         <!-- Map container -->
         <div class="map-wrapper">
           <div id="mainMap"></div>
+
+          <!-- Panel fijo de info del tren seleccionado: NO sigue al tren en
+               movimiento (a proposito, para que no "baile" por el mapa ni
+               se quede invisible al reposicionarse). Se actualiza solo en
+               su sitio con los datos en vivo del tren mientras siga activo. -->
+          <div class="train-info-card" id="trainInfoCard" style="display:none"></div>
 
           <!-- Boton flotante: abre el panel lateral de incidencias en tiempo real -->
           <button class="alerts-fab" id="alertsFab" title="Incidencias en tiempo real (Renfe/Adif)">
@@ -738,7 +744,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211N"></script>
+  <script src="modules/map.js?v=20261211O"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

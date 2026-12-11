@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v8.5
+   AVIZORCECON — MAP MODULE v8.6
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -119,7 +119,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v8.5] Mapa iniciado');
+  console.log('[AvizorCECON v8.6] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -289,8 +289,10 @@ function updateTrains(trains) {
     if (!st) {
       // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
       const marker = L.marker(newPos, { icon: mkIcon(t) });
-      marker.bindPopup(buildPopup(t), { maxWidth:270, autoPan:true, autoPanPadding:[24,96] });
       marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
+      // Pincha para ver su info en el panel FIJO (no en un popup atado al
+      // marcador — ver nota en trainVisSig/renderTrainInfoCard de por que).
+      marker.on('click', () => { selectedTrainId = id; renderTrainInfoCard(); });
       marker.addTo(trainLayer);
       trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig, visSig, bearing });
     } else {
@@ -301,31 +303,23 @@ function updateTrains(trains) {
       st.dur = FLEET_INTERVAL;
       st.data = t;
 
-      // El icono SOLO se rehace si cambia el tipo/color/alerta del tren
-      // (algo raro). Rehacerlo (setIcon) tira el icono viejo y crea uno
-      // nuevo, y si el popup estaba abierto eso lo dejaba con opacidad 0
-      // -> parecia que "no se desplegaba". Si de verdad hacia falta
-      // rehacerlo, se vuelve a abrir el popup despues para que no quede
-      // invisible.
+      // El icono solo se rehace si cambia el tipo/color/alerta del tren
+      // (algo raro) — evita tirar y rehacer el DOM del icono en cada
+      // refresco de un tren en movimiento, que era costoso y provocaba
+      // el "parpadeo" original.
       if (visSig !== st.visSig) {
-        const popupAbierto = st.marker.isPopupOpen();
         st.marker.setIcon(mkIcon(t));
         st.visSig = visSig;
-        if (popupAbierto) st.marker.openPopup();
       } else if (bearing !== st.bearing) {
         // Solo cambia el rumbo: rota la flechita existente sin tocar el
-        // resto del icono (cero parpadeo, no afecta a un popup abierto).
+        // resto del icono (cero parpadeo).
         const el = st.marker.getElement && st.marker.getElement();
         const ring = el && el.querySelector('.tren-rumbo-ring');
         if (ring && bearing != null) ring.style.transform = `rotate(${bearing}deg)`;
       }
       st.bearing = bearing;
 
-      // El contenido del popup/tooltip (velocidad, retraso, proxima
-      // parada...) si se actualiza en cada cambio real de datos, sin
-      // rehacer el icono - esto no provoca parpadeo ni cierra el popup.
       if (sig !== st.sig) {
-        st.marker.setPopupContent(buildPopup(t));
         st.marker.setTooltipContent(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`);
         st.sig = sig;
       }
@@ -337,8 +331,56 @@ function updateTrains(trains) {
     if (!seen.has(id)) {
       trainLayer.removeLayer(st.marker);
       trainStates.delete(id);
+      if (selectedTrainId === id) selectedTrainId = null;
     }
   }
+
+  // El panel fijo de info (si hay un tren seleccionado) se refresca aquí,
+  // con los datos que acaban de llegar — NO sigue al tren por el mapa,
+  // así que no hay nada que pueda desincronizarse o quedar invisible.
+  renderTrainInfoCard();
+}
+
+/* ========== PANEL FIJO DE INFO DEL TREN SELECCIONADO ==========
+   A propósito no es un popup de Leaflet enganchado al marcador: un tren
+   en movimiento cambia de icono/posición constantemente, y un popup
+   atado a él se desincroniza con esos cambios (se queda invisible o
+   parpadea). Este panel vive fijo en la esquina del mapa; solo cambia
+   su contenido cuando llegan datos nuevos del tren seleccionado. */
+let selectedTrainId = null;
+
+function renderTrainInfoCard(){
+  const card = document.getElementById('trainInfoCard');
+  if (!card) return;
+  if (!selectedTrainId) { card.style.display = 'none'; card.innerHTML = ''; return; }
+  const st = trainStates.get(selectedTrainId);
+  if (!st) { selectedTrainId = null; card.style.display = 'none'; card.innerHTML = ''; return; }
+  card.innerHTML = buildTrainInfoCardHTML(st.data);
+  card.style.display = 'block';
+}
+
+function closeTrainInfoCard(){
+  selectedTrainId = null;
+  renderTrainInfoCard();
+}
+window.closeTrainInfoCard = closeTrainInfoCard;
+
+function buildTrainInfoCardHTML(t){
+  const c = col(t);
+  const delayTxt = t.delayMinutes != null ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora') : '—';
+  const velTxt = typeof t.speedKmh === 'number' ? `${Math.round(t.speedKmh)} km/h` : '—';
+  return `
+    <div class="train-info-card-head" style="background:${c}">
+      <span>🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}</span>
+      <button class="train-info-card-close" onclick="closeTrainInfoCard()" title="Cerrar">✕</button>
+    </div>
+    <div class="train-info-card-body">
+      <div><b>Origen:</b> ${esc(t.originName||t.originCode||'—')}</div>
+      <div><b>Destino:</b> ${esc(t.destinationName||t.destinationCode||'—')}</div>
+      <div><b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}</div>
+      <div><b>Velocidad:</b> ${velTxt}</div>
+      <div><b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span></div>
+    </div>`;
 }
 
 /* Se ejecuta cada 100ms: mueve cada marcador un poquito hacia su destino */
@@ -487,21 +529,6 @@ function mkIcon(t){
   });
 }
 
-function buildPopup(t){
-  const c = col(t);
-  const delayTxt = t.delayMinutes != null ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora') : '—';
-  const velTxt = typeof t.speedKmh === 'number' ? `${Math.round(t.speedKmh)} km/h` : '—';
-  return `<div style="font-family:sans-serif;font-size:13px;min-width:200px;">
-    <div style="background:${c};color:#fff;padding:5px 9px;border-radius:4px 4px 0 0;font-weight:700;margin:-10px -10px 8px;">
-      🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}
-    </div>
-    <b>Origen:</b> ${esc(t.originName||t.originCode||'—')}<br>
-    <b>Destino:</b> ${esc(t.destinationName||t.destinationCode||'—')}<br>
-    <b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}<br>
-    <b>Velocidad:</b> ${velTxt}<br>
-    <b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span>
-  </div>`;
-}
 
 /* ========== STATUS ========== */
 function showStatus(msg, level){

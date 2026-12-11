@@ -722,6 +722,54 @@ select option { background: var(--bg-elevated); }
   overflow: hidden;
 }
 
+/* ---- PANEL FIJO DE INFO DEL TREN SELECCIONADO ----
+   A proposito NO es un popup de Leaflet enganchado al marcador: un tren
+   en movimiento actualiza su icono/posicion continuamente, y un popup
+   atado a el se desincroniza (parpadea o se queda invisible). Este panel
+   vive fijo en la esquina del mapa y solo actualiza su contenido. */
+.train-info-card {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 850;
+  width: 250px;
+  max-width: calc(100% - 28px);
+  background: #262c36;
+  border: 1px solid #6e7681;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 10px 28px rgba(0,0,0,0.8);
+  color: #e6edf3;
+  font-family: inherit;
+  font-size: 13px;
+  overflow: hidden;
+}
+.train-info-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px 9px 12px;
+  font-weight: 700;
+  color: #fff;
+}
+.train-info-card-close {
+  flex-shrink: 0;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0,0,0,0.25);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.train-info-card-close:hover { background: rgba(0,0,0,0.45); }
+.train-info-card-body {
+  padding: 10px 14px 12px;
+}
+.train-info-card-body b { color: var(--text-muted); font-weight: 500; }
+.train-info-card-body div + div { margin-top: 3px; }
+
 /* ---- BOTON FLOTANTE DE INCIDENCIAS (abre el panel lateral) ---- */
 .alerts-fab {
   position: absolute;
