@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.8</span>
+          <span class="logo-version">v8.9</span>
         </div>
       </div>
     </div>
@@ -186,22 +186,6 @@
           </div>
 
           <div class="sidebar-section">
-            <h3>Buscar en el mapa</h3>
-            <div class="search-tabs">
-              <button class="search-tab-btn active" data-stab="tren">Tren</button>
-              <button class="search-tab-btn" data-stab="estacion">Estación</button>
-            </div>
-            <div class="search-tab-pane" id="searchPaneTren">
-              <input type="text" id="searchTren" class="search-input" placeholder="Nº de circulación, ej: 03847">
-              <button class="btn-secondary" id="searchTrenBtn" style="width:100%">Buscar tren</button>
-            </div>
-            <div class="search-tab-pane" id="searchPaneEstacion" style="display:none">
-              <input type="text" id="searchEstacion" class="search-input" placeholder="Nombre de estación, ej: Atocha">
-              <button class="btn-secondary" id="searchEstacionBtn" style="width:100%">Buscar estación</button>
-            </div>
-          </div>
-
-          <div class="sidebar-section">
             <h3>Salidas / Llegadas</h3>
             <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
             <div class="board-mode-tabs">
@@ -223,6 +207,24 @@
         <!-- Map container -->
         <div class="map-wrapper">
           <div id="mainMap"></div>
+
+          <!-- Buscador flotante sobre el mapa (antes estaba en la barra
+               lateral, bajo "Buscar en el mapa"): tren / estación. -->
+          <div class="map-search-box" id="mapSearchBox">
+            <h4>Búsqueda tren / estación</h4>
+            <div class="search-tabs">
+              <button class="search-tab-btn active" data-stab="tren">Tren</button>
+              <button class="search-tab-btn" data-stab="estacion">Estación</button>
+            </div>
+            <div class="search-tab-pane" id="searchPaneTren">
+              <input type="text" id="searchTren" class="search-input search-input-glow" placeholder="Nº de circulación, ej: 03847">
+              <button class="btn-secondary" id="searchTrenBtn" style="width:100%">Buscar tren</button>
+            </div>
+            <div class="search-tab-pane" id="searchPaneEstacion" style="display:none">
+              <input type="text" id="searchEstacion" class="search-input search-input-glow" placeholder="Nombre de estación, ej: Atocha">
+              <button class="btn-secondary" id="searchEstacionBtn" style="width:100%">Buscar estación</button>
+            </div>
+          </div>
 
           <!-- Panel fijo de info del tren seleccionado: NO sigue al tren en
                movimiento (a proposito, para que no "baile" por el mapa ni
@@ -743,7 +745,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211Q"></script>
+  <script src="modules/map.js?v=20261211R"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

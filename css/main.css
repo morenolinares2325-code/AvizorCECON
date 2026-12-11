@@ -741,6 +741,36 @@ select option { background: var(--bg-elevated); }
   width: 100%;
   margin-bottom: 8px;
 }
+/* Recuadro iluminado en verde para que se note donde escribir */
+.search-input-glow {
+  border-color: #3fb950 !important;
+  box-shadow: 0 0 0 1px #3fb950, 0 0 10px 1px rgba(63,185,80,0.55) !important;
+}
+.search-input-glow:focus {
+  box-shadow: 0 0 0 1px #3fb950, 0 0 14px 2px rgba(63,185,80,0.8) !important;
+}
+
+/* ---- Buscador flotante sobre el mapa (tren / estacion) ---- */
+.map-search-box {
+  position: absolute;
+  top: 14px;
+  left: 56px; /* deja sitio a los botones +/- de zoom de Leaflet, que estan en la esquina */
+  z-index: 850;
+  width: 230px;
+  max-width: calc(100% - 28px);
+  background: #262c36;
+  border: 1px solid #6e7681;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 10px 28px rgba(0,0,0,0.8);
+  padding: 10px 12px 12px;
+}
+.map-search-box h4 {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.map-search-box .search-tabs { margin: 0 0 8px; }
 
 .hint {
   font-size: 11px;
