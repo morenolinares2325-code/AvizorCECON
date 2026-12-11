@@ -1,11 +1,12 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.5
+   AVIZORCECON — MAP MODULE v9.6
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
 
 let map = null;
 let mapInitialized = false;
+let baseTileLayer = null;
 let trainLayer = null;
 let lineLayer = null;
 let aveLayer = null;
@@ -50,6 +51,61 @@ let currentPanelFilter = 'all';
 let currentZoneFilter = 'all';
 
 /* ========== INIT ========== */
+/* ========== ESTILO VISUAL DEL MAPA (Mapbox) ==========
+   El token de Mapbox es el mismo para todos los estilos, solo cambia el
+   nombre del estilo en la URL. Se guarda la eleccion en localStorage para
+   que se mantenga entre sesiones. */
+const MAPBOX_TOKEN = 'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ';
+const MAP_STYLE_KEY = 'avizor_map_style';
+const MAP_STYLES = {
+  dark:      { label: 'Oscuro (por defecto)', style: 'dark-v11' },
+  light:     { label: 'Claro',                style: 'light-v11' },
+  streets:   { label: 'Calles',               style: 'streets-v12' },
+  outdoors:  { label: 'Relieve / terreno',    style: 'outdoors-v12' },
+  satellite: { label: 'Satélite (foto real)', style: 'satellite-v9' },
+  satstreets:{ label: 'Satélite + calles',    style: 'satellite-streets-v12' }
+};
+function mapboxStyleUrl(key){
+  const s = (MAP_STYLES[key] || MAP_STYLES.dark).style;
+  return `https://api.mapbox.com/styles/v1/mapbox/${s}/tiles/{z}/{x}/{y}?access_token={accessToken}`;
+}
+function getMapStylePref(){
+  const v = localStorage.getItem(MAP_STYLE_KEY);
+  return MAP_STYLES[v] ? v : 'dark';
+}
+function setMapStyle(key){
+  if (!MAP_STYLES[key] || !map) return;
+  localStorage.setItem(MAP_STYLE_KEY, key);
+  if (baseTileLayer) map.removeLayer(baseTileLayer);
+  baseTileLayer = L.tileLayer(mapboxStyleUrl(key), {
+    tileSize:512, zoomOffset:-1, maxZoom:18, accessToken: MAPBOX_TOKEN
+  }).addTo(map);
+  // El fondo va siempre detras de todo lo demas (lineas, trenes, eventos...)
+  baseTileLayer.bringToBack();
+}
+function wireMapStylePicker(){
+  const btn = document.getElementById('mapStyleBtn');
+  const menu = document.getElementById('mapStyleMenu');
+  if (!btn || !menu) return;
+  menu.innerHTML = Object.keys(MAP_STYLES).map(key => {
+    const activeCls = (getMapStylePref() === key) ? ' active' : '';
+    return `<button class="map-style-opt${activeCls}" data-style="${key}">${MAP_STYLES[key].label}</button>`;
+  }).join('');
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    menu.classList.toggle('open');
+  });
+  menu.querySelectorAll('.map-style-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      setMapStyle(opt.dataset.style);
+      menu.querySelectorAll('.map-style-opt').forEach(o => o.classList.remove('active'));
+      opt.classList.add('active');
+      menu.classList.remove('open');
+    });
+  });
+  document.addEventListener('click', () => menu.classList.remove('open'));
+}
+
 function initMap() {
   if (mapInitialized) return;
   mapInitialized = true;
@@ -66,9 +122,9 @@ function initMap() {
   map.createPane('paneMd');        map.getPane('paneMd').style.zIndex = 392;
   map.createPane('paneCercanias'); map.getPane('paneCercanias').style.zIndex = 393;
 
-  L.tileLayer('https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token={accessToken}', {
+  baseTileLayer = L.tileLayer(mapboxStyleUrl(getMapStylePref()), {
     tileSize:512, zoomOffset:-1, maxZoom:18,
-    accessToken:'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ'
+    accessToken: MAPBOX_TOKEN
   }).addTo(map);
 
   /* Sin capa de fondo OpenRailwayMap: generaba ruido visual (numeros de
@@ -111,6 +167,7 @@ function initMap() {
   interpTimer = setInterval(tickInterpolation, 100); // 10 fps de interpolacion
 
   wireLayerToggles();
+  wireMapStylePicker();
   wireAlertsPanel();
   initEventTypeCustomizations();
   renderEventButtons();
@@ -122,7 +179,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.5] Mapa iniciado');
+  console.log('[AvizorCECON v9.6] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */

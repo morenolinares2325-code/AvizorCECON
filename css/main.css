@@ -2344,3 +2344,34 @@ select option { background: var(--bg-elevated); }
 .rail-link-title { font-size: 14px; font-weight: 700; }
 .rail-link-sub { font-size: 11px; color: var(--text-secondary); font-family: monospace; }
 .rail-link-arrow { font-size: 15px; color: var(--tile-glow); flex-shrink: 0; }
+
+/* ---- Selector de estilo visual del mapa (topbar, junto al operador) ---- */
+.map-style-picker { position: relative; }
+.map-style-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 10px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  padding: 6px;
+  z-index: 2000;
+  flex-direction: column;
+  gap: 2px;
+}
+.map-style-menu.open { display: flex; }
+.map-style-opt {
+  text-align: left;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.map-style-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+.map-style-opt.active { background: var(--accent-muted); color: var(--text-primary); font-weight: 600; }
