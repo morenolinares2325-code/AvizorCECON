@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — METEOROLOGÍA v7.9
+   AVIZORCECON — METEOROLOGÍA v7.10
    Fuente: Open-Meteo (gratuita, sin clave, API publica
    con CORS, comprobado en vivo). Da condiciones actuales,
    pronóstico horario (próximas 12h) y previsión de 3 dias
@@ -223,9 +223,13 @@ function initMeteoMap(resultados){
   if (!el || typeof L === 'undefined') return;
 
   if (meteoMap) { meteoMap.remove(); meteoMap = null; }
-  meteoMap = L.map(el, { zoomControl: true, attributionControl: false }).setView([40.2, -3.6], 5.6);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 10, minZoom: 5
+  meteoMap = L.map(el, { zoomControl: true, attributionControl: true }).setView([40.2, -3.6], 5.6);
+  // OpenStreetMap estandar (gratis, sin API key, sin registro) con un
+  // filtro CSS que lo pone en modo oscuro para que encaje con el resto
+  // de la app (evita depender de proveedores de pago tipo Carto).
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 10, minZoom: 5, className: 'meteo-tile-dark',
+    attribution: '&copy; OpenStreetMap'
   }).addTo(meteoMap);
 
   resultados.forEach(({ punto, data }) => {
