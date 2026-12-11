@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v8.9
+   AVIZORCECON — MAP MODULE v9.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -120,7 +120,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v8.9] Mapa iniciado');
+  console.log('[AvizorCECON v9.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -340,6 +340,99 @@ function updateTrains(trains) {
   // con los datos que acaban de llegar — NO sigue al tren por el mapa,
   // así que no hay nada que pueda desincronizarse o quedar invisible.
   renderTrainInfoCard();
+
+  // Igual para el tablon de Salidas/Llegadas de la pagina de Estaciones,
+  // si esta abierta con una estacion elegida.
+  if (typeof renderStationBoard === 'function') renderStationBoard();
+}
+
+/* ==========================================
+   MODULO ESTACIONES — tablon de llegadas/salidas en una pagina propia
+   (antes era un hueco sin usar en la barra lateral; reutiliza la misma
+   logica de buildStationPopup pero a pagina completa con desplegable).
+   ========================================== */
+let estacionesWired = false;
+
+function initEstaciones(){
+  poblarSelectorEstaciones();
+  if (estacionesWired) return;
+  estacionesWired = true;
+  document.getElementById('stationBoardSelect')?.addEventListener('change', renderStationBoard);
+  document.querySelectorAll('#mod-estaciones .board-mode-tabs .search-tab-btn[data-board]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#mod-estaciones .board-mode-tabs .search-tab-btn[data-board]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderStationBoard();
+    });
+  });
+}
+
+function poblarSelectorEstaciones(){
+  const sel = document.getElementById('stationBoardSelect');
+  if (!sel || !STATIONS.length || sel.options.length > 1) return;
+  [...STATIONS].sort((a,b) => (a.name||'').localeCompare(b.name||'', 'es')).forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.code;
+    opt.textContent = s.name || s.code;
+    sel.appendChild(opt);
+  });
+}
+
+function renderStationBoard(){
+  const list = document.getElementById('stationBoardList');
+  const sel = document.getElementById('stationBoardSelect');
+  if (!list || !sel) return;
+  const code = sel.value;
+  if (!code) {
+    list.innerHTML = '<p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>';
+    return;
+  }
+  const s = STATIONS.find(x => x.code === code);
+  const activo = document.querySelector('#mod-estaciones .board-mode-tabs .search-tab-btn.active');
+  const mode = activo ? activo.dataset.board : 'todos';
+
+  const rows = [];
+  trainStates.forEach(st => {
+    const t = st.data;
+    if (!t) return;
+    const isOrigin = t.originCode == code;
+    const isDest = t.destinationCode == code;
+    const isNext = t.nextStationCode == code;
+    const isPrev = t.previousStationCode == code;
+    if (!isOrigin && !isDest && !isNext && !isPrev) return;
+    const esSalida = isOrigin || isPrev;
+    const esLlegada = isNext || isDest;
+    if (mode === 'salidas' && !esSalida) return;
+    if (mode === 'llegadas' && !esLlegada) return;
+
+    let estado;
+    if (isNext) {
+      estado = 'Próxima parada';
+      if (t.nextStationArrival) {
+        estado += ' · ' + new Date(t.nextStationArrival).toLocaleTimeString('es-ES', { hour:'2-digit', minute:'2-digit' });
+      }
+    } else if (isOrigin) estado = 'Sale de aquí';
+    else if (isDest) estado = 'Llega aquí';
+    else estado = 'Parada anterior';
+
+    rows.push({
+      ind: t.trainCode || t.id || '',
+      prod: t.productCategory || t.productName || '',
+      ruta: `${t.originName || '?'} → ${t.destinationName || '?'}`,
+      estado,
+      retraso: t.delayMinutes
+    });
+  });
+
+  list.innerHTML = rows.length
+    ? rows.map(r => `
+        <div class="station-train-row">
+          <span class="str-ind">${esc(r.prod)} ${esc(r.ind)}</span>
+          <span class="str-ruta">${esc(r.ruta)}</span>
+          <span class="str-estado">${esc(r.estado)}${r.retraso > 0 ? ` · +${r.retraso} min` : ''}</span>
+        </div>
+      `).join('')
+    : `<p class="empty-state">Sin ${mode === 'todos' ? 'circulaciones' : mode} en vivo detectadas ahora mismo en ${esc(s ? s.name : 'esta estación')}.</p>`;
 }
 
 /* ========== PANEL FIJO DE INFO DEL TREN SELECCIONADO ==========

@@ -2228,6 +2228,36 @@ select option { background: var(--bg-elevated); }
 .station-train-row .str-ind { font-weight: 700; color: var(--text-primary); }
 .station-train-row .str-ruta { color: var(--text-secondary); }
 .station-train-row .str-estado { color: var(--blue); }
+
+/* ---- MODULO ESTACIONES (llegadas/salidas) ---- */
+.estaciones-picker {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.estaciones-picker select {
+  flex: 1;
+  min-width: 220px;
+  max-width: 360px;
+}
+.board-mode-tabs {
+  display: flex;
+  gap: 6px;
+}
+.board-mode-tabs .search-tab-btn { flex: 0 0 auto; padding: 7px 14px; }
+.station-board-list {
+  flex: 1;
+  overflow: auto;
+  margin-top: 14px;
+  max-width: 720px;
+}
+.station-board-list .station-train-row {
+  font-size: 13.5px;
+  padding: 10px 4px;
+}
+.station-board-list .str-estado { font-weight: 600; }
 .pk-popup-row {
   display: flex;
   justify-content: space-between;

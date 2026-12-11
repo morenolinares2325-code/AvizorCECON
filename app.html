@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.9</span>
+          <span class="logo-version">v9.0</span>
         </div>
       </div>
     </div>
@@ -46,6 +46,13 @@
         <span class="nav-btn-text">
           <span class="nav-btn-title">Mapa Ferroviario</span>
           <span class="nav-btn-sub">Tráfico y red en vivo</span>
+        </span>
+      </button>
+      <button class="nav-btn" data-module="estaciones">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a8 8 0 0 0-8 8c0 5.5 8 12 8 12s8-6.5 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span class="nav-btn-text">
+          <span class="nav-btn-title">Estaciones</span>
+          <span class="nav-btn-sub">Llegadas / salidas</span>
         </span>
       </button>
       <button class="nav-btn" data-module="incidents">
@@ -185,23 +192,6 @@
             <p class="hint" id="eventHint">Selecciona un icono y haz click en el mapa para marcarlo</p>
           </div>
 
-          <div class="sidebar-section">
-            <h3>Salidas / Llegadas</h3>
-            <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
-            <div class="board-mode-tabs">
-              <button class="search-tab-btn active" data-board="salidas">Salidas</button>
-              <button class="search-tab-btn" data-board="llegadas">Llegadas</button>
-            </div>
-            <div id="stationBoardList" class="station-board-list">
-              <p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>
-            </div>
-          </div>
-
-          <!-- Emergency phone -->
-          <div class="sidebar-section cecon-info">
-            <h3>Emergencias</h3>
-            <div class="cecon-phone"><span>📞 Emergencias</span><strong>112</strong></div>
-          </div>
         </aside>
 
         <!-- Map container -->
@@ -322,6 +312,30 @@
             <button class="btn-secondary" id="cancelInstalacionBtn">Cancelar</button>
             <button class="btn-primary" id="guardarInstalacionBtn">Guardar</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE: ESTACIONES (llegadas/salidas) -->
+    <section id="mod-estaciones" class="module">
+      <div class="module-layout">
+        <div class="module-header">
+          <h2>Estaciones — Llegadas / Salidas</h2>
+          <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
+        </div>
+        <p class="hint">Elige una estación para ver sus circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día. Se actualiza sola cada 20s mientras esta abierto.</p>
+
+        <div class="estaciones-picker">
+          <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
+          <div class="board-mode-tabs">
+            <button class="search-tab-btn active" data-board="todos">Todos</button>
+            <button class="search-tab-btn" data-board="salidas">Salidas</button>
+            <button class="search-tab-btn" data-board="llegadas">Llegadas</button>
+          </div>
+        </div>
+
+        <div id="stationBoardList" class="station-board-list">
+          <p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>
         </div>
       </div>
     </section>
@@ -745,7 +759,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211R"></script>
+  <script src="modules/map.js?v=20261211S"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
