@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.2
+   AVIZORCECON — MAP MODULE v9.3
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -120,7 +120,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.2] Mapa iniciado');
+  console.log('[AvizorCECON v9.3] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -293,7 +293,14 @@ function updateTrains(trains) {
       marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
       // Pincha para ver su info en el panel FIJO (no en un popup atado al
       // marcador — ver nota en trainVisSig/renderTrainInfoCard de por que).
-      marker.on('click', () => { selectedTrainId = id; renderTrainInfoCard(); });
+      // 'click' por si acaso, pero sobre todo 'mousedown': el tren se mueve
+      // sin parar (10 veces por segundo, ver tickInterpolation), asi que si
+      // se espera a que el click se complete (pulsar Y soltar en el mismo
+      // sitio) un tren rapido ya se ha desplazado para cuando sueltas el
+      // raton y el navegador no cuenta eso como click -> habia que probar
+      // varias veces. Con mousedown reacciona ya al primer toque, antes de
+      // que la posicion cambie.
+      marker.on('click mousedown', () => { selectedTrainId = id; renderTrainInfoCard(); });
       marker.addTo(trainLayer);
       trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig, visSig, bearing });
     } else {
