@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.4
+   AVIZORCECON — MAP MODULE v9.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -112,7 +112,9 @@ function initMap() {
 
   wireLayerToggles();
   wireAlertsPanel();
-  wireEventButtons();
+  initEventTypeCustomizations();
+  renderEventButtons();
+  wireEditEventIconsToggle();
   wireInstalacionesUI();
   wireEventIconSize();
   wireMapSearch();
@@ -120,7 +122,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.4] Mapa iniciado');
+  console.log('[AvizorCECON v9.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -759,10 +761,17 @@ function wireAlertsPanel(){
       const src = btn.dataset.source;
       const vOficial = document.getElementById('viewOficial');
       const vTwitter = document.getElementById('viewTwitter');
+      const vRenfeRT = document.getElementById('viewRenfeRT');
       if (vOficial) vOficial.style.display = src === 'oficial' ? '' : 'none';
       if (vTwitter) vTwitter.style.display = src === 'twitter' ? '' : 'none';
+      if (vRenfeRT) vRenfeRT.style.display = src === 'renferd' ? '' : 'none';
       const embed = document.getElementById('twitterEmbedContainer');
       if (src === 'twitter' && embed && !embed.dataset.loaded) loadTwitterEmbed('InfoRenfe');
+      const renfeBody = document.getElementById('renfeRTBody');
+      if (src === 'renferd' && renfeBody && !renfeBody.dataset.loaded) {
+        renfeBody.dataset.loaded = '1';
+        loadRenfeDirectAlerts();
+      }
     });
   });
 
@@ -789,7 +798,12 @@ const TWITTER_ACCOUNTS = {
   OUIGO_Es:         { nombre: 'OUIGO España',     desc: 'Operador de Alta Velocidad (incidencias propias)' },
   fgc:              { nombre: 'FGC',               desc: 'Ferrocarrils de la Generalitat de Catalunya (incidencias de su red)' },
   Adif_es:          { nombre: 'Adif',                desc: 'Cuenta institucional de Adif (avisos generales de red, no solo incidencias puntuales)' },
-  euskotrenEJGV:    { nombre: 'Euskotren',            desc: 'Red ferroviaria del País Vasco (incidencias de su servicio)' }
+  euskotrenEJGV:    { nombre: 'Euskotren',            desc: 'Red ferroviaria del País Vasco (incidencias de su servicio)' },
+  // No son cuentas ferroviarias, pero son relevantes para seguridad/coordinacion
+  // de emergencias (personas en via, incendios cerca de la infraestructura,
+  // atropellos, etc.) que afectan directamente a la circulacion.
+  '112cmadrid':     { nombre: '112 Madrid',           desc: 'Emergencias 112 Comunidad de Madrid (relevante para incidencias de seguridad en Cercanías Madrid)' },
+  emergenciescat:   { nombre: 'Protecció Civil Catalunya', desc: 'Dirección General de Protección Civil de la Generalitat (relevante para Rodalies/FGC)' }
 };
 
 function loadTwitterEmbed(handle){
@@ -812,6 +826,61 @@ function loadTwitterEmbed(handle){
       </div>
     </div>`;
 }
+
+/* ========== RENFE DIRECTO: feed oficial GTFS-Realtime (gtfsrt.renfe.com) ==========
+   Fuente alternativa/respaldo a RadarDeTrenes para avisos de Cercanias/Rodalies.
+   Es JSON normal (no hace falta parsear protobuf), gratis y sin clave, licencia
+   CC-BY-4.0. OJO: solo cubre Cercanias/Rodalies, NO Larga/Media Distancia ni AVE
+   -eso lo sigue dando solo RadarDeTrenes en la pestaña "Oficial". Si el fetch
+   falla (CORS, el servicio cae, etc.) se avisa sin romper nada mas de la app. */
+async function loadRenfeDirectAlerts(){
+  const body = document.getElementById('renfeRTBody');
+  if (!body) return;
+  body.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando avisos de Renfe (Cercanías)…</div>';
+  try {
+    const res = await fetch('https://gtfsrt.renfe.com/alerts.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const entities = Array.isArray(data.entity) ? data.entity : [];
+    if (!entities.length) {
+      body.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Sin avisos activos ahora mismo en este feed.</div>';
+      return;
+    }
+    body.innerHTML = entities.map(buildRenfeRTCard).join('');
+  } catch(e) {
+    console.warn('[Renfe directo] No se pudo cargar gtfsrt.renfe.com:', e.message);
+    body.innerHTML = '<div style="text-align:center;padding:30px 16px;color:var(--text-muted);font-size:12px;line-height:1.5;">No se ha podido conectar ahora mismo con el feed oficial de Renfe (puede ser un bloqueo del navegador o que el servicio este caido). La pestaña "Oficial" con RadarDeTrenes no se ve afectada.</div>';
+  }
+}
+
+function pickRenfeTranslation(translations){
+  if (!Array.isArray(translations) || !translations.length) return '';
+  const es = translations.find(t => (t.language||'').toLowerCase().startsWith('es'));
+  return esc((es || translations[0]).text || '');
+}
+
+function buildRenfeRTCard(ent){
+  const alert = ent.alert || {};
+  const desc = pickRenfeTranslation(alert.descriptionText && alert.descriptionText.translation);
+  const header = pickRenfeTranslation(alert.headerText && alert.headerText.translation);
+  let hora = '';
+  const ap = Array.isArray(alert.activePeriod) && alert.activePeriod[0];
+  if (ap && ap.start) {
+    hora = new Date(Number(ap.start) * 1000).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'});
+  }
+  const entidades = Array.isArray(alert.informedEntity) ? alert.informedEntity : [];
+  const codigos = [...new Set(entidades.map(e => e.stopId || e.routeId || (e.trip && e.trip.tripId)).filter(Boolean))].slice(0, 6);
+  const chips = codigos.map(c => `<span class="alert-chip">${esc(c)}</span>`).join('');
+  return `<div class="alert-card" style="border-left-color:#0d6efd">
+      <div class="alert-card-head">
+        <span class="alert-kind" style="color:#0d6efd">📡 Renfe GTFS-RT</span>
+        <span class="alert-network">${esc(hora)}</span>
+      </div>
+      ${chips ? `<div class="alert-lines">${chips}</div>` : ''}
+      <div class="alert-text">${header ? '<strong>' + header + '</strong><br>' : ''}${desc || '(sin descripción)'}</div>
+    </div>`;
+}
+
 function toggleLayer(n){
   const map2layer = { lines:lineLayer, trains:trainLayer, stations:stationLayer };
   const l = map2layer[n];
@@ -1051,7 +1120,7 @@ function buildStationPopup(s) {
    Tabla Supabase: map_events. Si aun no existe, se marcan
    igualmente pero solo para esta sesion (en memoria).
    ========================================== */
-const EVENT_TYPES = {
+const EVENT_TYPES_BASE = {
   guard:      { label: 'Fuerza pública',      icon: '👮' },
   averia:     { label: 'Avería',              icon: '🔧' },
   corte:      { label: 'Circulación cortada', icon: '🚧' },
@@ -1066,10 +1135,99 @@ const EVENT_TYPES = {
   alarma:     { label: 'Alarma activada',     icon: '🚨' }
 };
 
+/* EVENT_TYPES es mutable: arranca como copia de la base y se le aplican por
+   encima (a) emojis cambiados a mano sobre un tipo ya existente y (b) tipos
+   nuevos añadidos a mano. Las dos cosas se guardan en localStorage, asi que
+   solo valen para este ordenador/navegador (no hay tabla en Supabase para
+   esto, a proposito, para no tener que pedir otra migracion SQL solo por
+   unos emojis). */
+let EVENT_TYPES = { ...EVENT_TYPES_BASE };
+const EVENT_ICON_OVERRIDES_KEY = 'avizor_event_icon_overrides';
+const EVENT_CUSTOM_TYPES_KEY = 'avizor_event_custom_types';
+let editingEventIcons = false;
+
+function initEventTypeCustomizations(){
+  EVENT_TYPES = { ...EVENT_TYPES_BASE };
+  try {
+    const overrides = JSON.parse(localStorage.getItem(EVENT_ICON_OVERRIDES_KEY) || '{}');
+    Object.keys(overrides).forEach(k => {
+      if (EVENT_TYPES[k]) EVENT_TYPES[k] = { ...EVENT_TYPES[k], icon: overrides[k] };
+    });
+  } catch(e) { console.warn('[Eventos] overrides de icono invalidos:', e.message); }
+  try {
+    const custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]');
+    custom.forEach(c => { if (c && c.key && c.label && c.icon) EVENT_TYPES[c.key] = { label: c.label, icon: c.icon, custom: true }; });
+  } catch(e) { console.warn('[Eventos] tipos a mano invalidos:', e.message); }
+}
+
+function guardarIconOverride(key, icon){
+  let overrides = {};
+  try { overrides = JSON.parse(localStorage.getItem(EVENT_ICON_OVERRIDES_KEY) || '{}'); } catch(e) {}
+  overrides[key] = icon;
+  localStorage.setItem(EVENT_ICON_OVERRIDES_KEY, JSON.stringify(overrides));
+}
+
+function guardarTipoNuevo(tipo){
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]'); } catch(e) {}
+  custom.push(tipo);
+  localStorage.setItem(EVENT_CUSTOM_TYPES_KEY, JSON.stringify(custom));
+}
+
+function borrarTipoNuevo(key){
+  let custom = [];
+  try { custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]'); } catch(e) {}
+  custom = custom.filter(c => c.key !== key);
+  localStorage.setItem(EVENT_CUSTOM_TYPES_KEY, JSON.stringify(custom));
+}
+
+/* Pinta los botones de tipo de evento desde EVENT_TYPES (en vez de tenerlos
+   fijos en el HTML), para poder reflejar al momento cualquier edicion o tipo
+   añadido a mano, y un boton final "+" para crear uno nuevo. */
+function renderEventButtons(){
+  const grid = document.getElementById('eventButtonsGrid');
+  if (!grid) return;
+  const botones = Object.keys(EVENT_TYPES).map(key => {
+    const t = EVENT_TYPES[key];
+    const selClass = (selectedEventType === key) ? ' selected' : '';
+    const delBtn = t.custom ? `<span class="eb-del" data-del="${esc(key)}" title="Eliminar este tipo">✕</span>` : '';
+    return `<button class="event-btn${selClass}" data-type="${esc(key)}"><span class="eb-icon">${t.icon}</span><span class="eb-label">${esc(t.label)}</span>${delBtn}</button>`;
+  }).join('');
+  grid.innerHTML = botones + '<button class="event-btn event-btn-add" id="addEventTypeBtn"><span class="eb-icon">➕</span><span class="eb-label">Añadir tipo</span></button>';
+  wireEventButtons();
+}
+
 function wireEventButtons(){
-  document.querySelectorAll('.event-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const type = btn.dataset.type;
+  document.querySelectorAll('.event-btn[data-type]').forEach(btn => {
+    const type = btn.dataset.type;
+
+    // "x" para quitar un tipo añadido a mano (no los 12 de serie)
+    const delEl = btn.querySelector('.eb-del');
+    if (delEl) {
+      delEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (!confirm(`¿Eliminar el tipo "${EVENT_TYPES[type].label}"? Los eventos ya marcados con el no cambian, solo deja de poder usarse para marcar nuevos.`)) return;
+        borrarTipoNuevo(type);
+        if (selectedEventType === type) selectedEventType = null;
+        initEventTypeCustomizations();
+        renderEventButtons();
+      });
+    }
+
+    btn.addEventListener('click', (ev) => {
+      if (ev.target.closest('.eb-del')) return;
+
+      if (editingEventIcons) {
+        const nuevo = prompt(`Nuevo emoji para "${EVENT_TYPES[type].label}" (pega o escribe un único emoji):`, EVENT_TYPES[type].icon);
+        if (nuevo && nuevo.trim()) {
+          guardarIconOverride(type, nuevo.trim());
+          initEventTypeCustomizations();
+          renderEventButtons();
+          loadMapEvents(); // redibuja los ya marcados con el icono nuevo
+        }
+        return;
+      }
+
       if (selectedEventType === type) {
         selectedEventType = null;
         btn.classList.remove('selected');
@@ -1085,6 +1243,29 @@ function wireEventButtons(){
         ? `Pulsa en el mapa para marcar: ${EVENT_TYPES[selectedEventType].label}`
         : 'Selecciona un icono y haz click en el mapa para marcarlo';
     });
+  });
+
+  document.getElementById('addEventTypeBtn')?.addEventListener('click', () => {
+    const label = prompt('Nombre del nuevo tipo de evento (ej: "Caída de árbol"):');
+    if (!label || !label.trim()) return;
+    const icon = prompt(`Emoji para "${label.trim()}" (pega o escribe un único emoji):`, '📍');
+    if (!icon || !icon.trim()) return;
+    const key = 'custom_' + label.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) + '_' + Date.now().toString(36).slice(-4);
+    guardarTipoNuevo({ key, label: label.trim(), icon: icon.trim() });
+    initEventTypeCustomizations();
+    renderEventButtons();
+  });
+}
+
+function wireEditEventIconsToggle(){
+  const btn = document.getElementById('editEventIconsBtn');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    editingEventIcons = !editingEventIcons;
+    btn.classList.toggle('active', editingEventIcons);
+    const hint = document.getElementById('eventHint');
+    if (hint && editingEventIcons) hint.textContent = 'Modo edición: pulsa un icono para cambiarle el emoji, o en "Añadir tipo" para crear uno nuevo.';
+    else if (hint) hint.textContent = selectedEventType ? `Pulsa en el mapa para marcar: ${EVENT_TYPES[selectedEventType].label}` : 'Selecciona un icono y haz click en el mapa para marcarlo';
   });
 }
 
@@ -1109,12 +1290,22 @@ async function loadMapEvents(){
   }
 }
 
+function getEventIconPx(){
+  const guardado = parseInt(localStorage.getItem(EVENT_ICON_SIZE_KEY), 10);
+  return (!isNaN(guardado) && guardado >= 16 && guardado <= 100) ? guardado : 22;
+}
+
 function drawMapEvent(row){
   const meta = EVENT_TYPES[row.tipo] || { label: row.tipo, icon: '📍' };
+  // La caja del icono (iconSize/iconAnchor) tiene que seguir al tamaño
+  // elegido en el slider (hasta 100px): si se deja fija en 34x34 como antes,
+  // con un emoji grande se sale visualmente de su propia zona de click.
+  const px = getEventIconPx();
+  const box = px + 14;
   const marker = L.marker([row.lat, row.lng], {
     icon: L.divIcon({
       html: `<div class="map-event-icon" style="font-size:var(--event-icon-size,22px);line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
-      className: '', iconSize: [34,34], iconAnchor:[17,17]
+      className: '', iconSize: [box,box], iconAnchor:[box/2,box/2]
     })
   }).addTo(eventLayer);
   const hora = row.created_at ? new Date(row.created_at).toLocaleString('es-ES', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -1203,17 +1394,20 @@ function wireEventIconSize(){
   const range = document.getElementById('eventIconSizeRange');
   const valueLabel = document.getElementById('eventIconSizeValue');
   if (!range) return;
-  const guardado = parseInt(localStorage.getItem(EVENT_ICON_SIZE_KEY), 10);
-  const inicial = (!isNaN(guardado) && guardado >= 16 && guardado <= 40) ? guardado : 22;
+  const inicial = getEventIconPx();
   aplicarEventIconSize(inicial);
   range.value = String(inicial);
   if (valueLabel) valueLabel.textContent = inicial + 'px';
   range.addEventListener('input', () => {
     const v = parseInt(range.value, 10);
-    aplicarEventIconSize(v);
+    aplicarEventIconSize(v); // preview en vivo del tamaño del emoji
     if (valueLabel) valueLabel.textContent = v + 'px';
     localStorage.setItem(EVENT_ICON_SIZE_KEY, String(v));
   });
+  // Al soltar el slider (no en cada tick): redibuja los eventos ya marcados
+  // para que su caja/zona de click (iconSize) tambien crezca con el emoji,
+  // no solo el texto.
+  range.addEventListener('change', () => loadMapEvents());
 }
 function aplicarEventIconSize(px){
   document.documentElement.style.setProperty('--event-icon-size', px + 'px');

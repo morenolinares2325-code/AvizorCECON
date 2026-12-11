@@ -691,6 +691,7 @@ select option { background: var(--bg-elevated); }
   margin-bottom: 8px;
 }
 .event-btn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -714,6 +715,30 @@ select option { background: var(--bg-elevated); }
   box-shadow: 0 0 0 2px var(--accent);
 }
 .event-btn.selected .eb-label { color: var(--text-primary); }
+.event-btn.event-btn-add {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.event-btn .eb-del {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #f85149;
+  color: #fff;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  cursor: pointer;
+}
+#editEventIconsBtn.active {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
 
 /* ---- Buscador del mapa (pestañas tren / estación) ---- */
 .search-tabs {
@@ -2271,3 +2296,51 @@ select option { background: var(--bg-elevated); }
   z-index: 10;
   box-shadow: 0 2px 8px rgba(0,0,0,0.35);
 }
+
+/* ---- WEBS FERROVIARIAS: baldosas de acceso directo, con brillo de color
+   propio por operador (Adif ambar, Renfe rojo, Rodalies/FGC azul, Euskotren
+   verde, datos abiertos morado), siempre encendidas (no solo al hover). ---- */
+.rail-links-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.rail-link-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  background: linear-gradient(145deg, var(--bg-surface), var(--bg-elevated));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 10px);
+  text-decoration: none;
+  color: var(--text-primary);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.03), 0 0 18px -6px var(--tile-glow), inset 0 1px 0 rgba(255,255,255,0.04);
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.rail-link-tile::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: var(--tile-glow);
+  box-shadow: 0 0 12px 1px var(--tile-glow);
+}
+.rail-link-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--tile-glow);
+  box-shadow: 0 0 0 1px var(--tile-glow), 0 0 26px -4px var(--tile-glow), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.rail-link-icon {
+  font-size: 26px;
+  line-height: 1;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px var(--tile-glow));
+}
+.rail-link-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rail-link-title { font-size: 14px; font-weight: 700; }
+.rail-link-sub { font-size: 11px; color: var(--text-secondary); font-family: monospace; }
+.rail-link-arrow { font-size: 15px; color: var(--tile-glow); flex-shrink: 0; }
