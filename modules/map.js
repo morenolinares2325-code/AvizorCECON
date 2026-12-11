@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.7
+   AVIZORCECON — MAP MODULE v9.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -173,7 +173,6 @@ function initMap() {
   wireAlertsPanel();
   initEventTypeCustomizations();
   renderEventButtons();
-  wireEditEventIconsToggle();
   wireInstalacionesUI();
   wireEventIconSize();
   wireMapSearch();
@@ -181,7 +180,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.7] Mapa iniciado');
+  console.log('[AvizorCECON v9.8] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1203,7 +1202,6 @@ const EVENT_TYPES_BASE = {
 let EVENT_TYPES = { ...EVENT_TYPES_BASE };
 const EVENT_ICON_OVERRIDES_KEY = 'avizor_event_icon_overrides';
 const EVENT_CUSTOM_TYPES_KEY = 'avizor_event_custom_types';
-let editingEventIcons = false;
 
 function initEventTypeCustomizations(){
   EVENT_TYPES = { ...EVENT_TYPES_BASE };
@@ -1217,13 +1215,6 @@ function initEventTypeCustomizations(){
     const custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]');
     custom.forEach(c => { if (c && c.key && c.label && c.icon) EVENT_TYPES[c.key] = { label: c.label, icon: c.icon, custom: true }; });
   } catch(e) { console.warn('[Eventos] tipos a mano invalidos:', e.message); }
-}
-
-function guardarIconOverride(key, icon){
-  let overrides = {};
-  try { overrides = JSON.parse(localStorage.getItem(EVENT_ICON_OVERRIDES_KEY) || '{}'); } catch(e) {}
-  overrides[key] = icon;
-  localStorage.setItem(EVENT_ICON_OVERRIDES_KEY, JSON.stringify(overrides));
 }
 
 function guardarTipoNuevo(tipo){
@@ -1276,17 +1267,6 @@ function wireEventButtons(){
     btn.addEventListener('click', (ev) => {
       if (ev.target.closest('.eb-del')) return;
 
-      if (editingEventIcons) {
-        const nuevo = prompt(`Nuevo emoji para "${EVENT_TYPES[type].label}" (pega o escribe un único emoji):`, EVENT_TYPES[type].icon);
-        if (nuevo && nuevo.trim()) {
-          guardarIconOverride(type, nuevo.trim());
-          initEventTypeCustomizations();
-          renderEventButtons();
-          loadMapEvents(); // redibuja los ya marcados con el icono nuevo
-        }
-        return;
-      }
-
       if (selectedEventType === type) {
         selectedEventType = null;
         btn.classList.remove('selected');
@@ -1313,18 +1293,6 @@ function wireEventButtons(){
     guardarTipoNuevo({ key, label: label.trim(), icon: icon.trim() });
     initEventTypeCustomizations();
     renderEventButtons();
-  });
-}
-
-function wireEditEventIconsToggle(){
-  const btn = document.getElementById('editEventIconsBtn');
-  if (!btn) return;
-  btn.addEventListener('click', () => {
-    editingEventIcons = !editingEventIcons;
-    btn.classList.toggle('active', editingEventIcons);
-    const hint = document.getElementById('eventHint');
-    if (hint && editingEventIcons) hint.textContent = 'Modo edición: pulsa un icono para cambiarle el emoji, o en "Añadir tipo" para crear uno nuevo.';
-    else if (hint) hint.textContent = selectedEventType ? `Pulsa en el mapa para marcar: ${EVENT_TYPES[selectedEventType].label}` : 'Selecciona un icono y haz click en el mapa para marcarlo';
   });
 }
 
