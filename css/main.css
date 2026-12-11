@@ -798,8 +798,8 @@ select option { background: var(--bg-elevated); }
 
 /* ---- INCIDENTS MODULE ---- */
 .incidents-layout {
-  display: grid;
-  grid-template-columns: 1fr 380px;
+  display: flex;
+  justify-content: center;
   gap: 20px;
   flex: 1;
   overflow: hidden;
@@ -812,6 +812,11 @@ select option { background: var(--bg-elevated); }
   border-radius: var(--radius-lg);
   padding: 20px;
   overflow-y: auto;
+}
+
+.incident-form-panel {
+  width: 100%;
+  max-width: 720px;
 }
 
 .incident-form-panel h3,
