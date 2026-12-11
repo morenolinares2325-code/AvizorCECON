@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v8.2</span>
+          <span class="logo-version">v8.3</span>
         </div>
       </div>
     </div>
@@ -606,16 +606,10 @@
           <h2>Meteorología</h2>
           <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
         </div>
-        <p class="hint" id="meteoFuente">Datos de Open-Meteo (sin avisos oficiales de AEMET todavía). Se destacan rachas de viento fuertes (riesgo para catenaria y vía) y el riesgo de hielo/escarcha. Incluye pronóstico horario de las próximas 12h, humedad, presión, visibilidad y amanecer/anochecer.</p>
-        <div class="meteo-map-toolbar">
-          <span class="meteo-zoom-tier">Mapa de nubes, lluvia y viento en vivo (Windy) — usa el menú del propio mapa para cambiar de capa</span>
-        </div>
+        <p class="hint" id="meteoFuente">Mapa de Windy en vivo — nubes, lluvia, viento, temperatura, presión y más. Usa el menú del propio mapa (arriba a la izquierda) para cambiar de capa, modelo o altura, y la barra inferior para mover la hora del pronóstico. Pincha en cualquier punto para ver el detalle horario de ese sitio.</p>
         <iframe id="meteoWindy" class="meteo-map" style="border:0"
-          src="https://embed.windy.com/embed2.html?lat=40.2&lon=-3.6&zoom=5&level=surface&overlay=rain&menu=true&message=true&marker=&calendar=&pressure=&type=map&location=coordinates&detail=&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
+          src="https://embed.windy.com/embed2.html?lat=40.2&lon=-3.6&zoom=6&level=surface&overlay=rain&product=ecmwf&menu=true&message=true&marker=&calendar=now&pressure=true&type=map&location=coordinates&detail=true&detailLat=40.2&detailLon=-3.6&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
           loading="lazy"></iframe>
-        <div id="meteoGrid" class="meteo-grid">
-          <div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando meteorología…</div>
-        </div>
       </div>
     </section>
 
@@ -746,11 +740,11 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211K"></script>
+  <script src="modules/map.js?v=20261211L"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
-  <script src="modules/meteo.js?v=20261211K"></script>
+  <script src="modules/meteo.js?v=20261211L"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
