@@ -108,10 +108,10 @@
 
 /* Popups */
 .leaflet-popup-content-wrapper {
-  background: #161b22 !important;
-  border: 1px solid #30363d !important;
+  background: #262c36 !important; /* mas claro que el mapa (fondo muy oscuro) para que se note */
+  border: 1px solid #6e7681 !important;
   border-radius: 8px !important;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.6) !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 6px 20px rgba(0,0,0,0.8) !important;
   color: #e6edf3 !important;
   padding: 0 !important;
 }
@@ -121,7 +121,8 @@
   min-width: 200px;
 }
 .leaflet-popup-tip {
-  background: #161b22 !important;
+  background: #262c36 !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.08) !important;
 }
 .leaflet-popup-close-button {
   color: #8b949e !important;

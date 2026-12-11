@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v8.4
+   AVIZORCECON — MAP MODULE v8.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -119,7 +119,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v8.4] Mapa iniciado');
+  console.log('[AvizorCECON v8.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -258,6 +258,15 @@ async function loadFleet() {
   }
 }
 
+/* Familia/color/alerta del tren: lo único que de verdad obliga a rehacer
+   el icono entero. No incluye rumbo ni velocidad (eso cambia casi en cada
+   refresco de un tren en movimiento, y rehacer el icono entero por eso es
+   lo que rompia el popup abierto — ver mas abajo). */
+function trainVisSig(t){
+  const alerta = (t.delayMinutes != null && t.delayMinutes >= 15) ? 1 : 0;
+  return trainFamily(t) + '|' + col(t) + '|' + alerta;
+}
+
 /* Actualiza destinos de interpolación en vez de redibujar de golpe */
 function updateTrains(trains) {
   const seen = new Set();
@@ -273,15 +282,17 @@ function updateTrains(trains) {
     // red fija de Alta Velocidad / Media Distancia cargada en loadStaticNetwork)
 
     const sig = trainSignature(t);
+    const visSig = trainVisSig(t);
+    const bearing = (t.snapped && typeof t.snapped.bearing === 'number') ? Math.round(t.snapped.bearing) : null;
 
     let st = trainStates.get(id);
     if (!st) {
       // Tren nuevo: aparece directamente en su posición, sin interpolar desde 0,0
       const marker = L.marker(newPos, { icon: mkIcon(t) });
-      marker.bindPopup(buildPopup(t), { maxWidth:270, autoPan:false });
+      marker.bindPopup(buildPopup(t), { maxWidth:270, autoPan:true, autoPanPadding:[24,96] });
       marker.bindTooltip(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`, { direction:'top', offset:[0,-34] });
       marker.addTo(trainLayer);
-      trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig });
+      trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig, visSig, bearing });
     } else {
       const curPos = st.marker.getLatLng();
       st.from = [curPos.lat, curPos.lng];
@@ -289,13 +300,31 @@ function updateTrains(trains) {
       st.t0 = now;
       st.dur = FLEET_INTERVAL;
       st.data = t;
-      // Solo se regenera el icono/popup/tooltip si algo que se muestra
-      // realmente ha cambiado desde el último refresco (20s). Repetir estas
-      // llamadas sin cambios reales en cada ciclo era lo que provocaba el
-      // "parpadeo" de los paneles: Leaflet sustituye todo el contenido del
-      // popup/tooltip aunque el texto sea idéntico.
-      if (sig !== st.sig) {
+
+      // El icono SOLO se rehace si cambia el tipo/color/alerta del tren
+      // (algo raro). Rehacerlo (setIcon) tira el icono viejo y crea uno
+      // nuevo, y si el popup estaba abierto eso lo dejaba con opacidad 0
+      // -> parecia que "no se desplegaba". Si de verdad hacia falta
+      // rehacerlo, se vuelve a abrir el popup despues para que no quede
+      // invisible.
+      if (visSig !== st.visSig) {
+        const popupAbierto = st.marker.isPopupOpen();
         st.marker.setIcon(mkIcon(t));
+        st.visSig = visSig;
+        if (popupAbierto) st.marker.openPopup();
+      } else if (bearing !== st.bearing) {
+        // Solo cambia el rumbo: rota la flechita existente sin tocar el
+        // resto del icono (cero parpadeo, no afecta a un popup abierto).
+        const el = st.marker.getElement && st.marker.getElement();
+        const ring = el && el.querySelector('.tren-rumbo-ring');
+        if (ring && bearing != null) ring.style.transform = `rotate(${bearing}deg)`;
+      }
+      st.bearing = bearing;
+
+      // El contenido del popup/tooltip (velocidad, retraso, proxima
+      // parada...) si se actualiza en cada cambio real de datos, sin
+      // rehacer el icono - esto no provoca parpadeo ni cierra el popup.
+      if (sig !== st.sig) {
         st.marker.setPopupContent(buildPopup(t));
         st.marker.setTooltipContent(`${esc(t.productCategory||t.productName||'')} ${esc(t.trainCode||'')}${typeof t.speedKmh==='number' ? ' · '+Math.round(t.speedKmh)+' km/h' : ''}`);
         st.sig = sig;
