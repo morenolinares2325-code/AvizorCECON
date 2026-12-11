@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.0
+   AVIZORCECON — MAP MODULE v10.1
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -85,47 +85,17 @@ function setMapStyle(key){
   // El fondo va siempre detras de todo lo demas (lineas, trenes, eventos...)
   baseTileLayer.bringToBack();
 }
+/* <select> nativo del navegador: es el desplegable mas sencillo y fiable
+   que hay, el propio navegador se encarga de abrirlo/posicionarlo, no
+   depende de ningun CSS personalizado ni de calculos de posicion. */
 function wireMapStylePicker(){
-  const btn = document.getElementById('mapStyleBtn');
-  const menu = document.getElementById('mapStyleMenu');
-  if (!btn || !menu) return;
-
-  function renderMenuOptions(){
-    menu.innerHTML = Object.keys(MAP_STYLES).map(key => {
-      const activeCls = (getMapStylePref() === key) ? ' active' : '';
-      return `<button class="map-style-opt${activeCls}" data-style="${key}">${MAP_STYLES[key].label}</button>`;
-    }).join('');
-    menu.querySelectorAll('.map-style-opt').forEach(opt => {
-      opt.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        setMapStyle(opt.dataset.style);
-        renderMenuOptions();
-        menu.classList.remove('open');
-      });
-    });
-  }
-  renderMenuOptions();
-
-  function positionMenu(){
-    // Fixed en viewport: se calcula aqui para que el menu quede siempre
-    // justo debajo del boton y nunca se recorte ni quede mal colocado,
-    // sea cual sea el contexto (overflow/zoom) del contenedor del boton.
-    const r = btn.getBoundingClientRect();
-    menu.style.top = Math.round(r.bottom + 6) + 'px';
-    menu.style.right = Math.round(window.innerWidth - r.right) + 'px';
-  }
-
-  btn.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const willOpen = !menu.classList.contains('open');
-    if (willOpen) positionMenu();
-    menu.classList.toggle('open', willOpen);
-  });
-  window.addEventListener('resize', () => { if (menu.classList.contains('open')) positionMenu(); });
-  document.addEventListener('click', (ev) => {
-    if (ev.target === btn || btn.contains(ev.target) || menu.contains(ev.target)) return;
-    menu.classList.remove('open');
-  });
+  const sel = document.getElementById('mapStyleSelect');
+  if (!sel) return;
+  sel.innerHTML = Object.keys(MAP_STYLES).map(key =>
+    `<option value="${key}">${MAP_STYLES[key].label}</option>`
+  ).join('');
+  sel.value = getMapStylePref();
+  sel.addEventListener('change', () => setMapStyle(sel.value));
 }
 
 function initMap() {
@@ -200,7 +170,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.0] Mapa iniciado');
+  console.log('[AvizorCECON v10.1] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -845,17 +815,10 @@ function wireAlertsPanel(){
       const src = btn.dataset.source;
       const vOficial = document.getElementById('viewOficial');
       const vTwitter = document.getElementById('viewTwitter');
-      const vRenfeRT = document.getElementById('viewRenfeRT');
       if (vOficial) vOficial.style.display = src === 'oficial' ? '' : 'none';
       if (vTwitter) vTwitter.style.display = src === 'twitter' ? '' : 'none';
-      if (vRenfeRT) vRenfeRT.style.display = src === 'renferd' ? '' : 'none';
       const embed = document.getElementById('twitterEmbedContainer');
       if (src === 'twitter' && embed && !embed.dataset.loaded) loadTwitterEmbed('InfoRenfe');
-      const renfeBody = document.getElementById('renfeRTBody');
-      if (src === 'renferd' && renfeBody && !renfeBody.dataset.loaded) {
-        renfeBody.dataset.loaded = '1';
-        loadRenfeDirectAlerts();
-      }
     });
   });
 
@@ -908,60 +871,6 @@ function loadTwitterEmbed(handle){
         dentro sin pagar la API oficial de X. El botón de arriba abre el perfil
         real en una pestaña nueva.
       </div>
-    </div>`;
-}
-
-/* ========== RENFE DIRECTO: feed oficial GTFS-Realtime (gtfsrt.renfe.com) ==========
-   Fuente alternativa/respaldo a RadarDeTrenes para avisos de Cercanias/Rodalies.
-   Es JSON normal (no hace falta parsear protobuf), gratis y sin clave, licencia
-   CC-BY-4.0. OJO: solo cubre Cercanias/Rodalies, NO Larga/Media Distancia ni AVE
-   -eso lo sigue dando solo RadarDeTrenes en la pestaña "Oficial". Si el fetch
-   falla (CORS, el servicio cae, etc.) se avisa sin romper nada mas de la app. */
-async function loadRenfeDirectAlerts(){
-  const body = document.getElementById('renfeRTBody');
-  if (!body) return;
-  body.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Cargando avisos de Renfe (Cercanías)…</div>';
-  try {
-    const res = await fetch('https://gtfsrt.renfe.com/alerts.json');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
-    const entities = Array.isArray(data.entity) ? data.entity : [];
-    if (!entities.length) {
-      body.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted)">Sin avisos activos ahora mismo en este feed.</div>';
-      return;
-    }
-    body.innerHTML = entities.map(buildRenfeRTCard).join('');
-  } catch(e) {
-    console.warn('[Renfe directo] No se pudo cargar gtfsrt.renfe.com:', e.message);
-    body.innerHTML = '<div style="text-align:center;padding:30px 16px;color:var(--text-muted);font-size:12px;line-height:1.5;">No se ha podido conectar ahora mismo con el feed oficial de Renfe (puede ser un bloqueo del navegador o que el servicio este caido). La pestaña "Oficial" con RadarDeTrenes no se ve afectada.</div>';
-  }
-}
-
-function pickRenfeTranslation(translations){
-  if (!Array.isArray(translations) || !translations.length) return '';
-  const es = translations.find(t => (t.language||'').toLowerCase().startsWith('es'));
-  return esc((es || translations[0]).text || '');
-}
-
-function buildRenfeRTCard(ent){
-  const alert = ent.alert || {};
-  const desc = pickRenfeTranslation(alert.descriptionText && alert.descriptionText.translation);
-  const header = pickRenfeTranslation(alert.headerText && alert.headerText.translation);
-  let hora = '';
-  const ap = Array.isArray(alert.activePeriod) && alert.activePeriod[0];
-  if (ap && ap.start) {
-    hora = new Date(Number(ap.start) * 1000).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'});
-  }
-  const entidades = Array.isArray(alert.informedEntity) ? alert.informedEntity : [];
-  const codigos = [...new Set(entidades.map(e => e.stopId || e.routeId || (e.trip && e.trip.tripId)).filter(Boolean))].slice(0, 6);
-  const chips = codigos.map(c => `<span class="alert-chip">${esc(c)}</span>`).join('');
-  return `<div class="alert-card" style="border-left-color:#0d6efd">
-      <div class="alert-card-head">
-        <span class="alert-kind" style="color:#0d6efd">📡 Renfe GTFS-RT</span>
-        <span class="alert-network">${esc(hora)}</span>
-      </div>
-      ${chips ? `<div class="alert-lines">${chips}</div>` : ''}
-      <div class="alert-text">${header ? '<strong>' + header + '</strong><br>' : ''}${desc || '(sin descripción)'}</div>
     </div>`;
 }
 
