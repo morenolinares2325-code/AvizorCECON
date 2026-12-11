@@ -270,7 +270,7 @@ function initMeteoMap(resultados){
   if (!el || typeof L === 'undefined') return;
 
   if (meteoMap) { meteoMap.remove(); meteoMap = null; }
-  meteoMap = L.map(el, { zoomControl: true, attributionControl: true }).setView([40.2, -3.6], 5.6);
+  meteoMap = L.map(el, { zoomControl: true, attributionControl: true, maxZoom: 11, minZoom: 5 }).setView([40.2, -3.6], 5.6);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 11, minZoom: 5, className: 'meteo-tile-dark',
     attribution: '&copy; OpenStreetMap'
