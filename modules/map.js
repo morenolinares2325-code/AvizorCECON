@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.1
+   AVIZORCECON — MAP MODULE v10.2
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -37,6 +37,17 @@ const CANARIAS = { minLat:27.4, maxLat:29.6, minLng:-18.3, maxLng:-13.2 };
 function inSpain(la,lo){
   return (la>=SPAIN.minLat&&la<=SPAIN.maxLat&&lo>=SPAIN.minLng&&lo<=SPAIN.maxLng)
       || (la>=CANARIAS.minLat&&la<=CANARIAS.maxLat&&lo>=CANARIAS.minLng&&lo<=CANARIAS.maxLng);
+}
+
+/* Distancia entre dos puntos [lat,lng] en km (formula de haversine). Se usa
+   para detectar saltos de GPS disparatados (ver updateTrains). */
+function haversineKm(a, b){
+  const R = 6371;
+  const dLat = (b[0]-a[0]) * Math.PI/180;
+  const dLon = (b[1]-a[1]) * Math.PI/180;
+  const lat1 = a[0]*Math.PI/180, lat2 = b[0]*Math.PI/180;
+  const h = Math.sin(dLat/2)**2 + Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 
 const RDT_BASE = 'https://radardetrenes.com/api/v1';
@@ -170,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.1] Mapa iniciado');
+  console.log('[AvizorCECON v10.2] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -361,10 +372,28 @@ function updateTrains(trains) {
       trainStates.set(id, { marker, from:newPos, to:newPos, t0:now, dur:FLEET_INTERVAL, data:t, sig, visSig, bearing });
     } else {
       const curPos = st.marker.getLatLng();
-      st.from = [curPos.lat, curPos.lng];
-      st.to = newPos;
-      st.t0 = now;
-      st.dur = FLEET_INTERVAL;
+      const fromPos = [curPos.lat, curPos.lng];
+
+      // Filtro de saltos de GPS disparatados: si la nueva posicion implica
+      // una velocidad que ningun tren real puede alcanzar (varios cientos
+      // de km/h de golpe), es casi seguro un fallo puntual del dato (GPS
+      // con ruido o un map-matching erroneo), no que el tren haya volado
+      // ahi — eso es lo que se veia como trenes "en el aire" o fuera de
+      // via. En vez de saltar a esa posicion mala, se ignora este dato de
+      // posicion (se sigue donde estaba) y se espera al siguiente refresco,
+      // que casi siempre ya viene corregido.
+      const saltoKm = haversineKm(fromPos, newPos);
+      const velImplicitaKmh = saltoKm / (FLEET_INTERVAL / 3600000);
+      const saltoRaro = saltoKm > 0.3 && velImplicitaKmh > 350;
+
+      if (!saltoRaro) {
+        st.from = fromPos;
+        st.to = newPos;
+        st.t0 = now;
+        st.dur = FLEET_INTERVAL;
+      } else {
+        console.warn(`[Flota] Salto de posicion ignorado en ${id}: ${saltoKm.toFixed(1)} km en ${FLEET_INTERVAL/1000}s (≈${Math.round(velImplicitaKmh)} km/h)`);
+      }
       st.data = t;
 
       // El icono solo se rehace si cambia el tipo/color/alerta del tren
