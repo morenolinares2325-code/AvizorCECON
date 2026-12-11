@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.6
+   AVIZORCECON — MAP MODULE v9.7
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -58,12 +58,14 @@ let currentZoneFilter = 'all';
 const MAPBOX_TOKEN = 'pk.eyJ1IjoibW9yZW5vbGluYXJlczIzMjUiLCJhIjoiY214ZG5oZDVpMDVhMjJ5c2JnMHAybHQ1OSJ9.79PnVdbCxPToEjfE2sZ6yQ';
 const MAP_STYLE_KEY = 'avizor_map_style';
 const MAP_STYLES = {
-  dark:      { label: 'Oscuro (por defecto)', style: 'dark-v11' },
-  light:     { label: 'Claro',                style: 'light-v11' },
-  streets:   { label: 'Calles',               style: 'streets-v12' },
-  outdoors:  { label: 'Relieve / terreno',    style: 'outdoors-v12' },
-  satellite: { label: 'Satélite (foto real)', style: 'satellite-v9' },
-  satstreets:{ label: 'Satélite + calles',    style: 'satellite-streets-v12' }
+  dark:      { label: 'Oscuro (por defecto)',   style: 'dark-v11' },
+  light:     { label: 'Claro',                  style: 'light-v11' },
+  streets:   { label: 'Calles',                 style: 'streets-v12' },
+  navday:    { label: 'Navegación (día)',       style: 'navigation-day-v1' },
+  navnight:  { label: 'Navegación (noche)',     style: 'navigation-night-v1' },
+  outdoors:  { label: 'Relieve / terreno',      style: 'outdoors-v12' },
+  satellite: { label: 'Satélite (foto real)',   style: 'satellite-v9' },
+  satstreets:{ label: 'Satélite + calles',      style: 'satellite-streets-v12' }
 };
 function mapboxStyleUrl(key){
   const s = (MAP_STYLES[key] || MAP_STYLES.dark).style;
@@ -179,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.6] Mapa iniciado');
+  console.log('[AvizorCECON v9.7] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
