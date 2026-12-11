@@ -715,30 +715,6 @@ select option { background: var(--bg-elevated); }
   box-shadow: 0 0 0 2px var(--accent);
 }
 .event-btn.selected .eb-label { color: var(--text-primary); }
-.event-btn.event-btn-add {
-  justify-content: center;
-  border-style: dashed;
-  color: var(--text-muted);
-}
-.event-btn .eb-del {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: #f85149;
-  color: #fff;
-  font-size: 9px;
-  line-height: 15px;
-  text-align: center;
-  cursor: pointer;
-}
-#editEventIconsBtn.active {
-  background: var(--accent-muted);
-  border-color: var(--accent);
-  color: var(--text-primary);
-}
 
 /* ---- Buscador del mapa (pestañas tren / estación) ---- */
 .search-tabs {

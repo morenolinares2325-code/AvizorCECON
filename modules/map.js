@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.9
+   AVIZORCECON — MAP MODULE v10.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -200,7 +200,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.9] Mapa iniciado');
+  console.log('[AvizorCECON v10.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1225,74 +1225,32 @@ const EVENT_TYPES_BASE = {
    solo valen para este ordenador/navegador (no hay tabla en Supabase para
    esto, a proposito, para no tener que pedir otra migracion SQL solo por
    unos emojis). */
-let EVENT_TYPES = { ...EVENT_TYPES_BASE };
-const EVENT_ICON_OVERRIDES_KEY = 'avizor_event_icon_overrides';
-const EVENT_CUSTOM_TYPES_KEY = 'avizor_event_custom_types';
+const EVENT_TYPES = EVENT_TYPES_BASE;
 
+/* Compatibilidad con lo guardado por una version anterior que permitia
+   editar/añadir iconos a mano (ya quitado): se borra ese almacenamiento
+   si existe, para no dejar datos sueltos sin uso. */
 function initEventTypeCustomizations(){
-  EVENT_TYPES = { ...EVENT_TYPES_BASE };
-  try {
-    const overrides = JSON.parse(localStorage.getItem(EVENT_ICON_OVERRIDES_KEY) || '{}');
-    Object.keys(overrides).forEach(k => {
-      if (EVENT_TYPES[k]) EVENT_TYPES[k] = { ...EVENT_TYPES[k], icon: overrides[k] };
-    });
-  } catch(e) { console.warn('[Eventos] overrides de icono invalidos:', e.message); }
-  try {
-    const custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]');
-    custom.forEach(c => { if (c && c.key && c.label && c.icon) EVENT_TYPES[c.key] = { label: c.label, icon: c.icon, custom: true }; });
-  } catch(e) { console.warn('[Eventos] tipos a mano invalidos:', e.message); }
+  try { localStorage.removeItem('avizor_event_icon_overrides'); } catch(e) {}
+  try { localStorage.removeItem('avizor_event_custom_types'); } catch(e) {}
 }
 
-function guardarTipoNuevo(tipo){
-  let custom = [];
-  try { custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]'); } catch(e) {}
-  custom.push(tipo);
-  localStorage.setItem(EVENT_CUSTOM_TYPES_KEY, JSON.stringify(custom));
-}
-
-function borrarTipoNuevo(key){
-  let custom = [];
-  try { custom = JSON.parse(localStorage.getItem(EVENT_CUSTOM_TYPES_KEY) || '[]'); } catch(e) {}
-  custom = custom.filter(c => c.key !== key);
-  localStorage.setItem(EVENT_CUSTOM_TYPES_KEY, JSON.stringify(custom));
-}
-
-/* Pinta los botones de tipo de evento desde EVENT_TYPES (en vez de tenerlos
-   fijos en el HTML), para poder reflejar al momento cualquier edicion o tipo
-   añadido a mano, y un boton final "+" para crear uno nuevo. */
+/* Pinta los botones de tipo de evento desde EVENT_TYPES. */
 function renderEventButtons(){
   const grid = document.getElementById('eventButtonsGrid');
   if (!grid) return;
-  const botones = Object.keys(EVENT_TYPES).map(key => {
+  grid.innerHTML = Object.keys(EVENT_TYPES).map(key => {
     const t = EVENT_TYPES[key];
     const selClass = (selectedEventType === key) ? ' selected' : '';
-    const delBtn = t.custom ? `<span class="eb-del" data-del="${esc(key)}" title="Eliminar este tipo">✕</span>` : '';
-    return `<button class="event-btn${selClass}" data-type="${esc(key)}"><span class="eb-icon">${t.icon}</span><span class="eb-label">${esc(t.label)}</span>${delBtn}</button>`;
+    return `<button class="event-btn${selClass}" data-type="${esc(key)}"><span class="eb-icon">${t.icon}</span><span class="eb-label">${esc(t.label)}</span></button>`;
   }).join('');
-  grid.innerHTML = botones + '<button class="event-btn event-btn-add" id="addEventTypeBtn"><span class="eb-icon">➕</span><span class="eb-label">Añadir tipo</span></button>';
   wireEventButtons();
 }
 
 function wireEventButtons(){
   document.querySelectorAll('.event-btn[data-type]').forEach(btn => {
     const type = btn.dataset.type;
-
-    // "x" para quitar un tipo añadido a mano (no los 12 de serie)
-    const delEl = btn.querySelector('.eb-del');
-    if (delEl) {
-      delEl.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        if (!confirm(`¿Eliminar el tipo "${EVENT_TYPES[type].label}"? Los eventos ya marcados con el no cambian, solo deja de poder usarse para marcar nuevos.`)) return;
-        borrarTipoNuevo(type);
-        if (selectedEventType === type) selectedEventType = null;
-        initEventTypeCustomizations();
-        renderEventButtons();
-      });
-    }
-
-    btn.addEventListener('click', (ev) => {
-      if (ev.target.closest('.eb-del')) return;
-
+    btn.addEventListener('click', () => {
       if (selectedEventType === type) {
         selectedEventType = null;
         btn.classList.remove('selected');
@@ -1308,17 +1266,6 @@ function wireEventButtons(){
         ? `Pulsa en el mapa para marcar: ${EVENT_TYPES[selectedEventType].label}`
         : 'Selecciona un icono y haz click en el mapa para marcarlo';
     });
-  });
-
-  document.getElementById('addEventTypeBtn')?.addEventListener('click', () => {
-    const label = prompt('Nombre del nuevo tipo de evento (ej: "Caída de árbol"):');
-    if (!label || !label.trim()) return;
-    const icon = prompt(`Emoji para "${label.trim()}" (pega o escribe un único emoji):`, '📍');
-    if (!icon || !icon.trim()) return;
-    const key = 'custom_' + label.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) + '_' + Date.now().toString(36).slice(-4);
-    guardarTipoNuevo({ key, label: label.trim(), icon: icon.trim() });
-    initEventTypeCustomizations();
-    renderEventButtons();
   });
 }
 
