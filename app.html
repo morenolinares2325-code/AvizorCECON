@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v9.0</span>
+          <span class="logo-version">v9.1</span>
         </div>
       </div>
     </div>
@@ -323,19 +323,25 @@
           <h2>Estaciones — Llegadas / Salidas</h2>
           <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
         </div>
-        <p class="hint">Elige una estación para ver sus circulaciones en tiempo real (RadarDeTrenes) — no es el horario oficial completo del día. Se actualiza sola cada 20s mientras esta abierto.</p>
+        <p class="hint">Circulaciones en tiempo real (RadarDeTrenes) de las estaciones principales — no es el horario oficial completo del día, y esta fuente no da el número de vía/andén, así que no se muestra aquí (para no inventarlo). Se actualiza sola cada 20s mientras está abierta.</p>
 
         <div class="estaciones-picker">
           <select id="stationBoardSelect"><option value="">Elige una estación…</option></select>
-          <div class="board-mode-tabs">
-            <button class="search-tab-btn active" data-board="todos">Todos</button>
-            <button class="search-tab-btn" data-board="salidas">Salidas</button>
-            <button class="search-tab-btn" data-board="llegadas">Llegadas</button>
-          </div>
         </div>
 
-        <div id="stationBoardList" class="station-board-list">
-          <p class="empty-state">Elige una estación para ver sus próximas circulaciones.</p>
+        <div class="station-board-columns">
+          <div class="station-board-col">
+            <h3 class="station-board-col-title board-salidas">Salidas</h3>
+            <div id="stationBoardSalidas" class="station-board-list">
+              <p class="empty-state">Elige una estación para ver sus próximas salidas.</p>
+            </div>
+          </div>
+          <div class="station-board-col">
+            <h3 class="station-board-col-title board-llegadas">Llegadas</h3>
+            <div id="stationBoardLlegadas" class="station-board-list">
+              <p class="empty-state">Elige una estación para ver sus próximas llegadas.</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -759,7 +765,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261211S"></script>
+  <script src="modules/map.js?v=20261211T"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>

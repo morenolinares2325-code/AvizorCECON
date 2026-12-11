@@ -2229,7 +2229,8 @@ select option { background: var(--bg-elevated); }
 .station-train-row .str-ruta { color: var(--text-secondary); }
 .station-train-row .str-estado { color: var(--blue); }
 
-/* ---- MODULO ESTACIONES (llegadas/salidas) ---- */
+/* ---- MODULO ESTACIONES (llegadas/salidas): panel profesional con
+   Salidas y Llegadas en dos columnas, como un panel de estacion real ---- */
 .estaciones-picker {
   display: flex;
   gap: 12px;
@@ -2238,26 +2239,96 @@ select option { background: var(--bg-elevated); }
   flex-wrap: wrap;
 }
 .estaciones-picker select {
+  min-width: 260px;
+  max-width: 400px;
+  font-size: 14px;
+  padding: 9px 10px;
+}
+
+.station-board-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 16px;
   flex: 1;
-  min-width: 220px;
-  max-width: 360px;
+  min-height: 0;
 }
-.board-mode-tabs {
+@media (max-width: 760px) {
+  .station-board-columns { grid-template-columns: 1fr; }
+}
+
+.station-board-col {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 10px);
+  overflow: hidden;
 }
-.board-mode-tabs .search-tab-btn { flex: 0 0 auto; padding: 7px 14px; }
+.station-board-col-title {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: #fff;
+  border-bottom: 1px solid var(--border);
+}
+.station-board-col-title.board-salidas { background: linear-gradient(90deg, #1b5e20, #2e7d32); }
+.station-board-col-title.board-llegadas { background: linear-gradient(90deg, #0d47a1, #1565c0); }
+
 .station-board-list {
   flex: 1;
   overflow: auto;
-  margin-top: 14px;
-  max-width: 720px;
+  padding: 4px 6px;
 }
-.station-board-list .station-train-row {
-  font-size: 13.5px;
-  padding: 10px 4px;
+
+.board-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border-muted);
 }
-.station-board-list .str-estado { font-weight: 600; }
+.board-row:last-child { border-bottom: none; }
+.board-badge {
+  flex-shrink: 0;
+  min-width: 44px;
+  text-align: center;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.board-info { flex: 1; min-width: 0; }
+.board-route {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.board-delay {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.board-delay-verde { background: rgba(63,185,80,0.15); color: #3fb950; }
+.board-delay-ambar { background: rgba(240,165,0,0.15); color: #f0a500; }
+.board-delay-rojo { background: rgba(220,53,69,0.18); color: #ff6b6b; }
 .pk-popup-row {
   display: flex;
   justify-content: space-between;
