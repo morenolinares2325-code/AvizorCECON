@@ -119,7 +119,7 @@ CONTEXTO IMPORTANTE: quien te pregunta NO llama al CECON desde fuera — es pers
 FUNCIONES DEL CECON (las que realiza el propio operador que te pregunta):
 - Respuesta a emergencias en tiempo real en la red Renfe
 - Coordinación con Policía Nacional, Guardia Civil y seguridad privada
-- Gestión de alarmas Integra en instalaciones ferroviarias
+- Gestión de centrales de alarmas en instalaciones ferroviarias
 - Apoyo a vigilantes de seguridad privada en entorno ferroviario
 
 TELÉFONOS DE EMERGENCIA (externos, para avisar a otros organismos):
@@ -201,13 +201,13 @@ function localFallback(text) {
   const q = text.toLowerCase();
 
   if (q.includes('integra') || q.includes('alarma') || q.includes('tamper')) {
-    return `**Alarmas Integra — Guía rápida:**
+    return `**Centrales de alarmas — Guía rápida:**
 
 1. **Tamper / Manipulación**: Alguien ha abierto o tocado físicamente un detector. Verificar físicamente la zona. Si no hay causa justificada, escalar a jefe de turno.
 
 2. **Zona en alarma / Intrusión**: Sensor activado en zona concreta. Verificar presencia en el área. Si es real, activar protocolo de incidencia.
 
-3. **Coacción / Pánico**: Pulsador de coacción activado. Tratar siempre como situación de riesgo real para personas — avisar de inmediato a CECON y, si procede, a 112/091, sin confrontar.
+3. **Coacción / Pánico**: Pulsador de coacción activado. Tratar siempre como situación de riesgo real para personas — actuar de inmediato y, si procede, avisar al 112/091, sin confrontar.
 
 4. **Batería baja**: Aviso de mantenimiento de la central o periférico. No requiere actuación urgente; registrar para que mantenimiento recargue/sustituya.
 
@@ -221,16 +221,16 @@ function localFallback(text) {
 
 9. **Alarma técnica**: Problema interno del sistema. Contactar empresa mantenedora.
 
-📞 Central de alarmas CECON: **222**
+📞 Si la alarma es real y requiere intervención externa: **112** / empresa mantenedora, según el tipo.
 
-ℹ️ Los nombres exactos de evento pueden variar según la configuración de tu central Integra NET — si subes el manual de tu instalación en "Gestionar documentos", el asistente podrá citar los códigos reales.`;
+ℹ️ Los nombres exactos de evento pueden variar según la configuración de tu central de alarmas — si subes el manual de tu instalación en "Gestionar documentos", el asistente podrá citar los códigos reales.`;
   }
 
   if (q.includes('averia') || q.includes('avería') || q.includes('averiado')) {
     return `**Avería de tren en vía — Guía rápida:**
 
 1. Recibir aviso del maquinista/inspector con el indicativo del servicio afectado y su posición (PK o estación más próxima).
-2. Comunicar a CECON: **222**, indicando indicativo, tipo de avería y si hay viajeros a bordo.
+2. Comunicar a Control de Tráfico de Adif, indicando indicativo, tipo de avería y si hay viajeros a bordo.
 3. Si la avería inmoviliza el tren, Control de Tráfico de Adif decide el procedimiento de evacuación o remolque — no se actúa por cuenta propia.
 4. Si hay que bajar viajeros a vía, debe hacerse siempre con autorización expresa de Control de Tráfico y con la vía cortada.
 5. Mantener informado al Agente de guardia del turno.
@@ -242,7 +242,7 @@ function localFallback(text) {
   if (q.includes('paso a nivel') || q.includes('paso nivel')) {
     return `**Incidente en paso a nivel — Guía rápida:**
 
-1. Si hay un vehículo o persona atrapada en el paso a nivel con barreras bajadas o riesgo de tren próximo: avisar **inmediatamente** a CECON (**222**) indicando el PK/número de paso a nivel exacto — esto permite detener la circulación.
+1. Si hay un vehículo o persona atrapada en el paso a nivel con barreras bajadas o riesgo de tren próximo: avisar **inmediatamente** a Control de Tráfico de Adif indicando el PK/número de paso a nivel exacto — esto permite detener la circulación.
 2. Llamar también al **112** si hay riesgo para personas.
 3. No intentar mover vehículos ni levantar barreras manualmente salvo indicación expresa de Control de Tráfico.
 4. Si el paso a nivel tiene teléfono SOS, usarlo primero: comunica directamente con el puesto de control que gestiona esa vía.
@@ -256,12 +256,12 @@ function localFallback(text) {
 
 1. Valorar si la persona está consciente y responde; no mover a quien pueda tener lesión grave salvo peligro inmediato (p. ej. en vía).
 2. Llamar al **112** indicando ubicación exacta (estación, andén, vagón/coche y número de tren si aplica) y estado aparente de la persona.
-3. Avisar a CECON: **222**, para que coordine con la estación la llegada de la ambulancia (acceso, ascensor, parada del tren si procede).
+3. Coordinar con la estación la llegada de la ambulancia (acceso, ascensor, parada del tren si procede).
 4. Si hay desfibrilador (DESA) disponible en la estación y la persona está en parada cardiorrespiratoria, usarlo siguiendo sus instrucciones de voz mientras llega la ambulancia.
 5. Despejar el entorno para facilitar el trabajo de los servicios sanitarios y guiarlos desde el acceso más cercano.
 6. Registrar la incidencia en el parte (plantilla "Asistencia sanitaria").
 
-📞 Emergencias: **112** · CECON: **222**`;
+📞 Emergencias: **112**`;
   }
 
   if (q.includes('aforo') || q.includes('acceso') && q.includes('estacion') || q.includes('objeto perdido') || q.includes('taquilla')) {
@@ -285,7 +285,7 @@ function localFallback(text) {
     return `**Protocolo de evacuación de tren:**
 
 1. Recibir confirmación del maquinista o revisor
-2. Contactar CECON: **222** e informar de posición y número de viajeros
+2. Informar de la posición y número de viajeros a Control de Tráfico de Adif
 3. Activar servicio de emergencias si hay heridos: **112**
 4. Coordinar con personal de Renfe la evacuación ordenada
 5. No permitir acceso a vía sin autorización del responsable ferroviario
@@ -297,7 +297,7 @@ function localFallback(text) {
   if (q.includes('persona en la vía') || q.includes('persona en vía')) {
     return `**PROTOCOLO URGENTE — Persona en la vía:**
 
-1. ⚠️ **INMEDIATO**: Contactar con Control de Tráfico / CECON: **222**
+1. ⚠️ **INMEDIATO**: Contactar con Control de Tráfico de Adif
 2. Dar posición exacta (PK, estación, vía)
 3. No bajar a la vía sin autorización — riesgo mortal
 4. Si la persona está en peligro inminente: **112**
@@ -308,15 +308,14 @@ La interrupción de circulación la ordena únicamente Control de Tráfico de Ad
   }
 
   if (q.includes('teléfono') || q.includes('emergencia') || q.includes('contacto')) {
-    return `**Teléfonos de emergencia CECON:**
+    return `**Teléfonos de emergencia:**
 
-📞 **CECON Renfe**: 222 (24h, nacional)
 📞 **Emergencias**: 112
 📞 **Policía Nacional**: 091
 📞 **Guardia Civil**: 062
 📞 **Bomberos**: 080
 
-Para mercancías peligrosas, el 222 de Renfe-CECON es el primer contacto nacional. Cada CC.AA. tiene también sus propios teléfonos de gestión de emergencias.`;
+Cada CC.AA. tiene también sus propios teléfonos de gestión de emergencias. Para mercancías peligrosas, coordina directamente con Adif / Protección Civil según el protocolo de tu instalación.`;
   }
 
   if (q.includes('incendio') || q.includes('fuego')) {
@@ -324,7 +323,7 @@ Para mercancías peligrosas, el 222 de Renfe-CECON es el primer contacto naciona
 
 1. Activar alarma de incendios del edificio
 2. Llamar al **112** — informar: ubicación exacta, magnitud aproximada, presencia de personas
-3. Contactar CECON: **222** — informar para posible interrupción de servicios
+3. Coordinar con Control de Tráfico de Adif la posible interrupción de servicios
 4. Evacuar la zona siguiendo plan de emergencias de la estación
 5. No usar ascensores
 6. Ayudar a personas con movilidad reducida si es seguro hacerlo
@@ -358,8 +357,7 @@ La actuación siempre debe quedar documentada en el parte de incidencias.`;
 1. **NO tocar, mover ni abrir** el objeto
 2. Despejar la zona — radio mínimo 100m en interior, 200m en exterior
 3. Llamar al **112** — informar posición exacta y descripción del objeto
-4. Contactar CECON: **222**
-5. No usar teléfonos móviles ni radio cerca del objeto (mínimo 25m)
+4. No usar teléfonos móviles ni radio cerca del objeto (mínimo 25m)
 6. Cortar accesos y registrar personas que hayan estado cerca
 7. Esperar instrucciones de FCSE / TEDAX
 
@@ -370,10 +368,10 @@ La actuación siempre debe quedar documentada en el parte de incidencias.`;
   return `Entendido. Para darte una respuesta más precisa sobre este tema, necesito que el administrador configure la conexión con el modelo de IA en el panel de administración (Edge Function de Supabase).
 
 Mientras tanto, puedo ayudarte con consultas sobre:
-• Protocolos de alarma Integra
+• Protocolos de centrales de alarmas
 • Evacuación de trenes
 • Persona en la vía
-• Teléfonos de emergencia CECON
+• Teléfonos de emergencia
 • Ley de Seguridad Privada
 • Incendios en estación
 • Paquetes sospechosos
