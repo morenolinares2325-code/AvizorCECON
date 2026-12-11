@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — METEOROLOGÍA v7.6
+   AVIZORCECON — METEOROLOGÍA v7.7
    Fuente: Open-Meteo (gratuita, sin clave, API publica
    con CORS, comprobado en vivo). Da condiciones actuales,
    pronóstico horario (próximas 12h) y previsión de 3 dias
@@ -65,28 +65,67 @@ const VIENTO_ROJO  = 70; // km/h
 const HIELO_TEMP_ACTUAL = 2; // °C
 const HIELO_TEMP_MIN    = 0; // °C
 
+const METEO_CACHE_KEY = 'avizor_meteo_cache_v1';
+const METEO_CACHE_MS = 10 * 60 * 1000; // 10 minutos: evita repetir llamadas al reabrir la pestaña
+
 async function initMeteo(){
   if (meteoLoaded) return;
   meteoLoaded = true;
   const grid = document.getElementById('meteoGrid');
   if (!grid) return;
+
+  // Si hay datos en caché recientes, se usan directamente (sin llamar a la API)
+  const cached = leerMeteoCache();
+  if (cached) {
+    grid.innerHTML = cached.map(renderMeteoCard).join('');
+    initMeteoMap(cached);
+    return;
+  }
+
   try {
-    const resultados = await Promise.all(METEO_PUNTOS.map(p => fetchMeteoPunto(p)));
+    // Las 10 ciudades se piden con un pequeño retraso entre cada una
+    // (en vez de todas a la vez) para no disparar el límite de
+    // peticiones por minuto de Open-Meteo (HTTP 429).
+    const resultados = [];
+    for (let i = 0; i < METEO_PUNTOS.length; i++) {
+      resultados.push(await fetchMeteoPunto(METEO_PUNTOS[i]));
+      if (i < METEO_PUNTOS.length - 1) await esperar(180);
+    }
     grid.innerHTML = resultados.map(renderMeteoCard).join('');
     initMeteoMap(resultados);
+    guardarMeteoCache(resultados);
   } catch(e) {
-    grid.innerHTML = `<div style="text-align:center;padding:40px;color:var(--text-muted)">No se ha podido cargar la meteorología: ${esc(e.message)}</div>`;
+    grid.innerHTML = `<div style="text-align:center;padding:40px;color:var(--text-muted)">No se ha podido cargar la meteorología: ${esc(e.message)}<br><button class="btn-secondary" style="margin-top:10px" onclick="meteoLoaded=false;initMeteo();">Reintentar</button></div>`;
     meteoLoaded = false; // permite reintentar si se vuelve a esta pestaña
   }
 }
 
-async function fetchMeteoPunto(p){
+function esperar(ms){ return new Promise(res => setTimeout(res, ms)); }
+
+function leerMeteoCache(){
+  try {
+    const raw = sessionStorage.getItem(METEO_CACHE_KEY);
+    if (!raw) return null;
+    const { ts, resultados } = JSON.parse(raw);
+    if (Date.now() - ts > METEO_CACHE_MS) return null;
+    return resultados;
+  } catch { return null; }
+}
+function guardarMeteoCache(resultados){
+  try { sessionStorage.setItem(METEO_CACHE_KEY, JSON.stringify({ ts: Date.now(), resultados })); } catch {}
+}
+
+async function fetchMeteoPunto(p, intentos = 2){
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}` +
     `&current=temperature_2m,wind_speed_10m,wind_gusts_10m,weather_code,precipitation` +
     `&hourly=temperature_2m,weather_code,wind_gusts_10m,precipitation` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max` +
     `&timezone=Europe%2FMadrid&forecast_days=3`;
   const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (r.status === 429 && intentos > 0) {
+    await esperar(1200);
+    return fetchMeteoPunto(p, intentos - 1);
+  }
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const json = await r.json();
   return { punto: p, data: json };
