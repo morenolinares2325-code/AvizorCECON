@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v9.3
+   AVIZORCECON — MAP MODULE v9.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -120,7 +120,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v9.3] Mapa iniciado');
+  console.log('[AvizorCECON v9.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -787,7 +787,9 @@ const TWITTER_ACCOUNTS = {
   rodalies:         { nombre: 'Rodalies',         desc: 'Cercanías de Cataluña' },
   CercaniasMadrid:  { nombre: 'Cercanías Madrid', desc: 'Cercanías de Madrid' },
   OUIGO_Es:         { nombre: 'OUIGO España',     desc: 'Operador de Alta Velocidad (incidencias propias)' },
-  fgc:              { nombre: 'FGC',               desc: 'Ferrocarrils de la Generalitat de Catalunya (incidencias de su red)' }
+  fgc:              { nombre: 'FGC',               desc: 'Ferrocarrils de la Generalitat de Catalunya (incidencias de su red)' },
+  Adif_es:          { nombre: 'Adif',                desc: 'Cuenta institucional de Adif (avisos generales de red, no solo incidencias puntuales)' },
+  euskotrenEJGV:    { nombre: 'Euskotren',            desc: 'Red ferroviaria del País Vasco (incidencias de su servicio)' }
 };
 
 function loadTwitterEmbed(handle){

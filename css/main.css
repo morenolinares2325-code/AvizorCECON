@@ -1927,7 +1927,7 @@ select option { background: var(--bg-elevated); }
   margin-bottom: 6px;
 }
 .alert-kind { font-size: 11.5px; font-weight: 700; }
-.alert-network { font-size: 10.5px; color: var(--text-muted); margin-left: auto; }
+.alert-network { font-size: 10.5px; color: var(--text-primary); margin-left: auto; font-weight: 600; }
 .alert-sev {
   font-size: 10px;
   font-weight: 800;
