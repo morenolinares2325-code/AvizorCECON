@@ -10,7 +10,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body class="auth-page">
-  <script>location.replace('app');</script>
 
   <div class="auth-container">
     <div class="auth-brand">
@@ -71,11 +70,24 @@
           <label>Contraseña</label>
           <input type="password" id="regPassword" placeholder="Mínimo 8 caracteres" required>
         </div>
+        <details class="auth-legal-details">
+          <summary>Leer aviso legal y deber de confidencialidad</summary>
+          <div class="auth-legal-text">
+            <p>Esta plataforma es de <strong>acceso exclusivo</strong> para operadores y coordinadores de seguridad del CECON habilitados. Las credenciales son personales e intransferibles.</p>
+            <p>Como personal de seguridad privada en entorno ferroviario, aceptas el <strong>deber de secreto</strong> de la <strong>Ley 5/2014 de Seguridad Privada (art. 30)</strong>: toda la información conocida en el ejercicio de tus funciones es confidencial. Este deber es indefinido.</p>
+            <p>La información operativa está protegida además por la <strong>Ley 38/2015 del Sector Ferroviario</strong>. Tus datos personales (nombre, DNI, contacto) se tratan conforme al <strong>RGPD (UE 2016/679)</strong> y la <strong>LOPDGDD (LO 3/2018)</strong>, exclusivamente para la coordinación operativa del CECON.</p>
+            <p>Todos los accesos y acciones quedan registrados (usuario, hora, operación) como respaldo del equipo, no como vigilancia del personal.</p>
+          </div>
+        </details>
+        <label class="auth-legal-check">
+          <input type="checkbox" id="regAcceptLegal" required>
+          He leído y acepto el aviso legal y el deber de confidencialidad
+        </label>
         <div class="form-actions">
           <button type="submit" class="btn-primary">Solicitar acceso</button>
         </div>
         <div id="registerMsg" class="auth-msg"></div>
-        <p class="auth-note">Tu solicitud será revisada por el administrador. Recibirás un email de confirmación.</p>
+        <p class="auth-note">Tu solicitud será revisada por el administrador del CECON. Recibirás acceso cuando sea aprobada.</p>
       </form>
     </div>
 

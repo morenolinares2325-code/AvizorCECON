@@ -6,18 +6,37 @@
 let currentProfile = null;
 
 /* ---------- Init ----------
-   Acceso libre: sin login ni aprobación. Se deja preparado el panel
-   admin (oculto) y los datos de profiles/incidents/operations en
-   Supabase intactos por si se reactiva el acceso con cuentas más
-   adelante; de momento la web es de acceso directo. */
+   Acceso restringido: requiere sesión válida y perfil aprobado en
+   Supabase (login/registro en index.html, aprobación desde el panel
+   admin). Si no hay sesión, requireAuth() ya redirige a index.html. */
 (async () => {
-  currentProfile = { name: 'Operador CECON', role: 'operator' };
+  const session = await requireAuth();
+  if (!session) return; // requireAuth ya ha redirigido a index.html
+
+  let profile = null;
+  try {
+    profile = await getProfile(session.user.id, session.access_token);
+  } catch (e) {
+    profile = null;
+  }
+  if (!profile || profile.status !== 'approved') {
+    clearSession();
+    window.location.href = 'index.html';
+    return;
+  }
+
+  currentProfile = { name: profile.name, role: profile.role };
 
   const nameEl = document.getElementById('currentUser');
   if (nameEl) nameEl.textContent = currentProfile.name;
 
-  // Sin sesión que cerrar: el botón de logout simplemente recarga
-  document.getElementById('logoutBtn')?.addEventListener('click', () => location.reload());
+  const adminBtn = document.getElementById('adminBtn');
+  if (adminBtn) {
+    adminBtn.style.display = currentProfile.role === 'admin' ? '' : 'none';
+    adminBtn.addEventListener('click', openAdmin);
+  }
+
+  document.getElementById('logoutBtn')?.addEventListener('click', () => logout());
 
   // Nav buttons
   document.querySelectorAll('.nav-btn').forEach(btn => {
