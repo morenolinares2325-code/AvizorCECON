@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.8
+   AVIZORCECON — MAP MODULE v11.9
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.8] Mapa iniciado');
+  console.log('[AvizorCECON v11.9] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1356,7 +1356,36 @@ function onMapClickForPlacement(ev){
     openInstalacionModal();
     return;
   }
-  if (selectedEventType) addMapEvent(selectedEventType, ev.latlng);
+  if (selectedEventType) {
+    addMapEvent(selectedEventType, ev.latlng);
+    // Se desactiva el modo de colocacion tras marcar uno: antes se
+    // quedaba activo y, si se volvia a pulsar en el mapa sin querer,
+    // se iban apilando varios iconos uno encima de otro. Para poner
+    // otro hay que volver a pulsar su boton.
+    deselectEventType();
+  }
+}
+
+function deselectEventType(){
+  selectedEventType = null;
+  document.querySelectorAll('.event-btn').forEach(b => b.classList.remove('selected'));
+  const hint = document.getElementById('eventHint');
+  if (hint) hint.textContent = 'Selecciona un icono y haz click en el mapa para marcarlo';
+}
+
+async function guardarPosicionEvento(marker, id){
+  const { lat, lng } = marker.getLatLng();
+  if (typeof id === 'string' && id.startsWith('local-')) {
+    showStatus('No se pudo mover: este evento no llego a guardarse en el servidor', 'warn');
+    return;
+  }
+  try {
+    const r = await supaFetch(`map_events?id=eq.${id}`, { method:'PATCH', body: JSON.stringify({ lat, lng }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    showStatus('Posición del icono actualizada', 'ok');
+  } catch(e) {
+    showStatus(`No se pudo guardar la nueva posición: ${e.message}`, 'warn');
+  }
 }
 
 async function loadMapEvents(){
@@ -1384,6 +1413,7 @@ function drawMapEvent(row){
   const px = getEventIconPx();
   const box = px + 14;
   const marker = L.marker([row.lat, row.lng], {
+    draggable: true,
     icon: L.divIcon({
       html: `<div class="map-event-icon" style="font-size:var(--event-icon-size,22px);line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">${meta.icon}</div>`,
       className: '', iconSize: [box,box], iconAnchor:[box/2,box/2]
@@ -1391,6 +1421,7 @@ function drawMapEvent(row){
   }).addTo(eventLayer);
   const hora = row.created_at ? new Date(row.created_at).toLocaleString('es-ES', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
   marker._eventRowId = row.id;
+  marker.on('dragend', () => guardarPosicionEvento(marker, row.id));
   marker.bindPopup(`
     <div class="pk-popup">
       <h4>${meta.icon} ${esc(meta.label)}</h4>
