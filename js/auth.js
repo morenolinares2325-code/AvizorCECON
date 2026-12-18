@@ -154,24 +154,66 @@ async function createProfile(userId, name, dni, email, accessToken) {
   }
 }
 
+/* ---------- Renovar sesión ----------
+   El access_token de Supabase caduca al cabo de 1 hora. Antes, al
+   caducar, requireAuth() mandaba directamente al login aunque la
+   sesión del operador siguiera siendo válida (refresh_token sin usar
+   todavia, normalmente valido semanas). Ahora se intenta renovar con
+   el refresh_token antes de echar a nadie; solo si eso falla de
+   verdad (refresh_token tambien caducado o revocado) se cierra sesión. */
+async function refreshSession() {
+  const session = getSession();
+  if (!session || !session.refresh_token) return null;
+  try {
+    const res = await fetch(`${AUTH_BASE()}/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data.access_token) return null;
+    saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user || session.user });
+    return getSession();
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ---------- Guard de ruta ---------- */
 async function requireAuth() {
-  const session = getSession();
+  let session = getSession();
   if (!session || !session.access_token) {
     window.location.href = 'index.html';
     return null;
   }
-  // Verificar token no expirado (simple check)
+  // Verificar token no expirado; si lo esta (o esta a punto), intentar
+  // renovarlo solo antes de rendirse y mandar al login.
   try {
     const payload = JSON.parse(atob(session.access_token.split('.')[1]));
-    if (payload.exp * 1000 < Date.now()) {
-      clearSession();
-      window.location.href = 'index.html';
-      return null;
+    const margenMs = 60 * 1000; // renovar un poco antes de que caduque de verdad
+    if (payload.exp * 1000 < Date.now() + margenMs) {
+      const renovada = await refreshSession();
+      if (!renovada) {
+        clearSession();
+        window.location.href = 'index.html';
+        return null;
+      }
+      session = renovada;
     }
   } catch {}
   return session;
 }
+
+/* Comprueba cada pocos minutos si el token esta por caducar y lo
+   renueva en segundo plano, para que una pestaña que se queda abierta
+   mucho rato sin recargar nunca se encuentre con el token caducado. */
+setInterval(() => {
+  if (getSession()) requireAuth().catch(() => {});
+}, 5 * 60 * 1000);
 
 /* ---------- Listeners en la página de login ---------- */
 if (document.getElementById('loginForm')) {
