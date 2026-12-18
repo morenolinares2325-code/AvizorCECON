@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.4
+   AVIZORCECON — MAP MODULE v11.8
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -185,9 +185,10 @@ function initMap() {
   wireMapSearch();
   map.on('moveend zoomend', schedulePKReload);
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
+  map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.4] Mapa iniciado');
+  console.log('[AvizorCECON v11.8] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -282,7 +283,16 @@ function updateAlertsFab() {
   else { badge.style.display = 'none'; }
 }
 
-/* ========== ESTACIONES ========== */
+/* ========== ESTACIONES ==========
+   Con todo el pais a la vista hay miles de estaciones: un icono
+   grande para cada una seria una "sopa" ilegible, asi que de lejos
+   se ven como puntos pequenos (como antes). Al acercar el zoom lo
+   suficiente para distinguirlas una a una, se cambian por un icono
+   que se reconoce de un vistazo como estacion (🚉), igual que ya se
+   hace con los iconos de instalaciones. */
+const STATION_ICON_MIN_ZOOM = 11;
+let stationIconMode = null; // null = aun no dibujado; true/false = modo actual
+
 async function loadStations() {
   try {
     const r = await fetch(`${RDT_BASE}/stations?type=all`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(20000) });
@@ -292,19 +302,36 @@ async function loadStations() {
       typeof s.latitude === 'number' && typeof s.longitude === 'number' && inSpain(s.latitude, s.longitude)
     );
     STATIONS = stations;
-    STATION_MARKERS.clear();
-    stationLayer.clearLayers();
-    stations.forEach(s => {
-      const marker = L.circleMarker([s.latitude, s.longitude], {
-        radius: 3, color:'#cfd8dc', weight:1, fillColor:'#1a1f29', fillOpacity:0.9
-      }).bindTooltip(s.name || s.code, { direction:'top', offset:[0,-4] })
-        .addTo(stationLayer);
-      marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
-      STATION_MARKERS.set(s.code, marker);
-    });
+    stationIconMode = null;
+    renderStations();
   } catch(e) {
     console.warn('[Estaciones] Error:', e.message);
   }
+}
+
+function renderStations(){
+  if (!STATIONS.length) return;
+  const useIcon = map.getZoom() >= STATION_ICON_MIN_ZOOM;
+  if (useIcon === stationIconMode) return; // ya esta en el modo correcto, no redibujar
+  stationIconMode = useIcon;
+
+  STATION_MARKERS.clear();
+  stationLayer.clearLayers();
+  STATIONS.forEach(s => {
+    const marker = useIcon
+      ? L.marker([s.latitude, s.longitude], {
+          icon: L.divIcon({
+            html: `<div style="font-size:16px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">🚉</div>`,
+            className: '', iconSize: [20,20], iconAnchor:[10,10]
+          })
+        })
+      : L.circleMarker([s.latitude, s.longitude], {
+          radius: 3, color:'#cfd8dc', weight:1, fillColor:'#1a1f29', fillOpacity:0.9
+        });
+    marker.bindTooltip(s.name || s.code, { direction:'top', offset:[0,-4] }).addTo(stationLayer);
+    marker.on('click', () => marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup());
+    STATION_MARKERS.set(s.code, marker);
+  });
 }
 
 /* ========== FLOTA EN TIEMPO REAL CON INTERPOLACIÓN ========== */
