@@ -127,7 +127,7 @@ async function createProfile(userId, name, dni, email, accessToken) {
   // registrarse en Supabase Auth) y se manda el token de sesión recién
   // creado para que las políticas de seguridad (RLS) dejen escribir en
   // la propia fila.
-  await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
     method: 'POST',
     headers: {
       'apikey': SUPABASE_ANON,
@@ -144,6 +144,14 @@ async function createProfile(userId, name, dni, email, accessToken) {
       status: 'pending'
     })
   });
+  if (!res.ok) {
+    // Antes este error quedaba silenciado (nadie lo veía); ahora se
+    // muestra en pantalla para poder diagnosticar qué falla al crear
+    // la fila en "profiles" sin tener acceso directo a la base de datos.
+    let detalle = '';
+    try { detalle = (await res.json()).message || ''; } catch {}
+    throw new Error(`Registrado en Auth, pero no se pudo crear el perfil (HTTP ${res.status}). ${detalle}`);
+  }
 }
 
 /* ---------- Guard de ruta ---------- */
