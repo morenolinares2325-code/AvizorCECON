@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.3
+   AVIZORCECON — MAP MODULE v11.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -187,7 +187,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.3] Mapa iniciado');
+  console.log('[AvizorCECON v11.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1376,7 +1376,7 @@ function drawMapEvent(row){
 
 async function addMapEvent(tipo, latlng){
   const nota = prompt(`Nota para "${EVENT_TYPES[tipo].label}" (opcional):`) || '';
-  const payload = { tipo, nota, lat: latlng.lat, lng: latlng.lng, created_at: new Date().toISOString() };
+  const payload = { tipo, nota, event_type: tipo, description: nota, lat: latlng.lat, lng: latlng.lng, created_at: new Date().toISOString() };
   try {
     const r = await supaFetch('map_events', { method:'POST', body: JSON.stringify(payload) });
     if (!r.ok) {
