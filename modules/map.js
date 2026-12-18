@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v12.0
+   AVIZORCECON — MAP MODULE v12.1
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v12.0] Mapa iniciado');
+  console.log('[AvizorCECON v12.1] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -357,7 +357,7 @@ function renderStations(){
     const marker = useIcon
       ? L.marker([s.latitude, s.longitude], {
           icon: L.divIcon({
-            html: `<div style="font-size:16px;line-height:1;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))">🚉</div>`,
+            html: `<div style="width:14px;height:14px;border-radius:50%;border:3px solid #fff;background:#1a1f29;box-shadow:0 1px 2px rgba(0,0,0,.6)"></div>`,
             className: '', iconSize: [20,20], iconAnchor:[10,10]
           })
         })
