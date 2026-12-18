@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.2
+   AVIZORCECON — MAP MODULE v10.3
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -181,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.2] Mapa iniciado');
+  console.log('[AvizorCECON v10.3] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -310,6 +310,16 @@ async function loadFleet() {
     const trains = (json.trains || []).filter(t =>
       typeof t.latitude === 'number' && typeof t.longitude === 'number' && inSpain(t.latitude, t.longitude)
     );
+
+    // Completa (no sustituye) con el feed OFICIAL de Renfe de posiciones de
+    // Cercanias/Rodalies (gtfsrt.renfe.com/vehicle_positions.json, gratis y
+    // sin clave). RadarDeTrenes sigue siendo la fuente base de TODO (es la
+    // unica que trae AVE/Larga/Media Distancia); el oficial de Renfe solo
+    // se usa para anadir algun tren de Cercanias que RadarDeTrenes no haya
+    // traido en este refresco — si ya esta, no se duplica.
+    const extra = await loadCercaniasOficialExtra(trains);
+    if (extra.length) trains.push(...extra);
+
     updateTrains(trains);
     showStatus(`${trains.length} trenes activos`, trains.length ? 'ok' : 'warn');
     if (window.updateLiveStatus) updateLiveStatus(trains.length);
@@ -317,6 +327,46 @@ async function loadFleet() {
     console.warn('[Flota] Error:', e.message);
     showStatus('Sin conexión a flota en vivo', 'err');
     if (window.updateLiveStatus) updateLiveStatus(0);
+  }
+}
+
+/* Mira el feed oficial de Renfe (Cercanias/Rodalies) y devuelve SOLO los
+   trenes que aparezcan ahi y no esten ya en "trains" (lista de RadarDeTrenes)
+   a menos de ~300m — para rellenar huecos sin duplicar. Si el feed oficial
+   falla o no responde, no pasa nada: RadarDeTrenes sigue funcionando igual
+   que siempre, esto es un añadido, nunca un reemplazo. */
+async function loadCercaniasOficialExtra(trains){
+  try {
+    const r = await fetch('https://gtfsrt.renfe.com/vehicle_positions.json', { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const entidades = Array.isArray(data.entity) ? data.entity : [];
+    const extra = [];
+    entidades.forEach(ent => {
+      const veh = ent.vehicle;
+      const pos = veh && veh.position;
+      if (!pos || typeof pos.latitude !== 'number' || typeof pos.longitude !== 'number') return;
+      if (!inSpain(pos.latitude, pos.longitude)) return;
+      const yaEsta = trains.some(t => haversineKm([t.latitude, t.longitude], [pos.latitude, pos.longitude]) < 0.3);
+      if (yaEsta) return; // RadarDeTrenes ya trae este tren, no se duplica
+      const etiqueta = (veh.vehicle && (veh.vehicle.label || veh.vehicle.id)) || ent.id || 'Cercanías';
+      const codigo = String(etiqueta).split('-')[0] || etiqueta;
+      extra.push({
+        id: 'rt_' + (ent.id || codigo),
+        trainCode: codigo,
+        productCategory: 'CERC',
+        productName: 'Cercanías',
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        speedKmh: typeof pos.speed === 'number' ? Math.round(pos.speed * 3.6) : undefined,
+        delayMinutes: null,
+        fuenteOficialRenfe: true
+      });
+    });
+    return extra;
+  } catch(e) {
+    console.warn('[Flota] Feed oficial de Renfe (Cercanías) no disponible ahora mismo:', e.message);
+    return [];
   }
 }
 
