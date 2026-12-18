@@ -107,8 +107,8 @@ async function loadAdminUsers() {
 
     tbody.innerHTML = users.map(u => `
       <tr>
-        <td>${esc(u.name)}</td>
-        <td>${esc(u.dni)}</td>
+        <td>${esc(u.full_name)}</td>
+        <td>${esc(u.badge_number)}</td>
         <td>${esc(u.email)}</td>
         <td><span class="badge badge-${u.role === 'admin' ? 'blue' : 'muted'}">${u.role}</span></td>
         <td><span class="badge badge-${statusBadge(u.status)}">${statusLabel(u.status)}</span></td>

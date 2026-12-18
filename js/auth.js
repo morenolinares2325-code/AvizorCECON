@@ -79,9 +79,13 @@ async function register(name, dni, email, password) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error_description || data.msg || 'Error al registrar');
 
-  // Crear perfil en tabla profiles con status=pending
+  // Crear/actualizar perfil en tabla profiles con status=pending. Se hace
+  // con upsert (merge-duplicates) porque puede que ya exista una fila
+  // creada automáticamente al dar de alta el usuario en Supabase Auth;
+  // así el nombre y el DNI quedan guardados de una forma u otra.
+  const accessToken = data.access_token || (data.session && data.session.access_token);
   if (data.user) {
-    await createProfile(data.user.id, name, dni, email);
+    await createProfile(data.user.id, name, dni, email, accessToken);
   }
 
   return data;
@@ -115,17 +119,26 @@ async function getProfile(userId, token) {
   return Array.isArray(data) && data.length > 0 ? data[0] : null;
 }
 
-async function createProfile(userId, name, dni, email) {
+async function createProfile(userId, name, dni, email, accessToken) {
+  // Las columnas reales de la tabla "profiles" son full_name y
+  // badge_number (no "name"/"dni"); con los nombres antiguos el
+  // nombre y el DNI no se guardaban nunca. Se hace upsert por si una
+  // fila para este usuario ya existe (p.ej. creada automáticamente al
+  // registrarse en Supabase Auth) y se manda el token de sesión recién
+  // creado para que las políticas de seguridad (RLS) dejen escribir en
+  // la propia fila.
   await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
     method: 'POST',
     headers: {
       'apikey': SUPABASE_ANON,
-      'Content-Type': 'application/json'
+      'Authorization': `Bearer ${accessToken || SUPABASE_ANON}`,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates'
     },
     body: JSON.stringify({
-      user_id: userId,
-      name,
-      dni,
+      id: userId,
+      full_name: name,
+      badge_number: dni,
       email,
       role: 'operator',
       status: 'pending'
