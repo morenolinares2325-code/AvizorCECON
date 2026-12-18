@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.1
+   AVIZORCECON — MAP MODULE v11.2
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -16,6 +16,7 @@ let pkLayer = null;
 let routeLayer = null;
 let refreshTimer = null;
 let interpTimer = null;
+let eventsTimer = null;
 let activeAlerts = {};
 const drawnCorridors = new Set();  // corredores LD ya dibujados (cache de sesion)
 let routeQueue = [];
@@ -57,6 +58,7 @@ const RDT_HEADERS = { 'Accept': 'application/json' };
 const trainStates = new Map();
 const FLEET_INTERVAL = 20000;
 const ALERTS_INTERVAL = 60000; // avisos Renfe/Adif se refrescan cada 60s
+const EVENTS_INTERVAL = 15000; // eventos marcados a mano por cualquier operador
 let alertsTimer = null;
 let currentPanelFilter = 'all';
 let currentZoneFilter = 'all';
@@ -167,6 +169,10 @@ function initMap() {
   loadInstalaciones();
   refreshTimer = setInterval(loadFleet, FLEET_INTERVAL);
   alertsTimer = setInterval(loadAlerts, ALERTS_INTERVAL);
+  // Antes loadMapEvents() solo se llamaba una vez al cargar la pagina:
+  // si un operador marcaba un evento, el resto no lo veia hasta
+  // recargar. Ahora se refresca igual que la flota/avisos.
+  eventsTimer = setInterval(loadMapEvents, EVENTS_INTERVAL);
   interpTimer = setInterval(tickInterpolation, 100); // 10 fps de interpolacion
 
   wireLayerToggles();
@@ -181,7 +187,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.1] Mapa iniciado');
+  console.log('[AvizorCECON v11.2] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
