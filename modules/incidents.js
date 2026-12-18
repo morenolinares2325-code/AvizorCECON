@@ -681,10 +681,6 @@ function formatDate(iso) {
   return new Date(iso).toLocaleString('es-ES', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
 }
 
-function esc(str) {
-  return String(str || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-}
-
 /* ========================================================
    CORRECCIÓN DE DATOS — editar/añadir servicios y agentes
    ======================================================== */

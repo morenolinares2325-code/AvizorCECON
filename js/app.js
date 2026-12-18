@@ -191,12 +191,6 @@ async function deleteCtxFile(id) {
 }
 
 /* ---------- Utilidades ---------- */
-function esc(str) {
-  return String(str || '').replace(/[&<>"']/g, c => ({
-    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-  })[c]);
-}
-
 function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }

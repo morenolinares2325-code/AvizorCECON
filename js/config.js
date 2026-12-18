@@ -43,3 +43,15 @@ function getToken() {
     return s ? JSON.parse(s).access_token : null;
   } catch { return null; }
 }
+
+/* Escapar texto para insertarlo seguro en HTML (incluye comillas, por si
+   se usa dentro de atributos tipo onclick="...('valor')"). Antes estaba
+   copiada igual en 4 archivos (js/app.js, modules/incidents.js,
+   modules/operations.js y una versión incompleta, sin comillas, en
+   modules/map.js) — se deja aquí, en el primer script que se carga,
+   para que todos usen la misma. */
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[c]);
+}

@@ -209,11 +209,6 @@ function formatDateLong(iso) {
   });
 }
 
-function esc(str) {
-  return String(str || '').replace(/[&<>"']/g, c =>
-    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-}
-
 /* ========================================================
    CARPETAS DE ARCHIVOS — almacenadas en Supabase Storage
    (bucket "operativas"), organizadas por fecha/carpeta.
