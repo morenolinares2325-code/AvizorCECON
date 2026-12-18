@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v12.1
+   AVIZORCECON — MAP MODULE v12.3
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v12.1] Mapa iniciado');
+  console.log('[AvizorCECON v12.3] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1652,8 +1652,118 @@ function wireMapSearch(){
   });
   document.getElementById('searchTrenBtn')?.addEventListener('click', searchTrenByNumber);
   document.getElementById('searchTren')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchTrenByNumber(); });
-  document.getElementById('searchEstacionBtn')?.addEventListener('click', searchEstacionByName);
-  document.getElementById('searchEstacion')?.addEventListener('keydown', e => { if (e.key === 'Enter') searchEstacionByName(); });
+  document.getElementById('searchEstacionBtn')?.addEventListener('click', () => { hideStationSuggestions(); searchEstacionByName(); });
+  wireStationAutocomplete();
+}
+
+/* ==========================================
+   AUTOCOMPLETADO DEL BUSCADOR DE ESTACIONES
+   Se va filtrando STATIONS (ya cargado por loadStations) segun se
+   escribe, sin llamar a ningun endpoint nuevo. Flechas arriba/abajo
+   para moverse por la lista, Enter para elegir la marcada (o la
+   busqueda de siempre si no hay ninguna marcada), Escape para cerrar.
+   ========================================== */
+let stationSuggestionItems = [];
+let stationSuggestionActiveIdx = -1;
+
+function hideStationSuggestions(){
+  const box = document.getElementById('searchEstacionSuggestions');
+  if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+  stationSuggestionItems = [];
+  stationSuggestionActiveIdx = -1;
+}
+
+function renderStationSuggestions(query){
+  const box = document.getElementById('searchEstacionSuggestions');
+  if (!box) return;
+  const q = normTxt(query.trim());
+  if (!q) { hideStationSuggestions(); return; }
+
+  const vistos = new Set();
+  stationSuggestionItems = STATIONS.filter(st => {
+    if (!st.name || vistos.has(st.code)) return false;
+    const match = normTxt(st.name).includes(q);
+    if (match) vistos.add(st.code);
+    return match;
+  }).slice(0, 8);
+
+  if (!stationSuggestionItems.length) { hideStationSuggestions(); return; }
+  stationSuggestionActiveIdx = -1;
+
+  box.innerHTML = stationSuggestionItems.map((st, i) => {
+    // Resalta la parte del nombre que coincide con lo escrito, conservando
+    // mayusculas/acentos originales (la comparacion es sin acentos, pero
+    // se busca la posicion sobre el nombre normalizado para recortar bien
+    // el texto real a mostrar).
+    const nameNorm = normTxt(st.name);
+    const idx = nameNorm.indexOf(q);
+    let html;
+    if (idx >= 0) {
+      html = `${esc(st.name.slice(0, idx))}<mark>${esc(st.name.slice(idx, idx + q.length))}</mark>${esc(st.name.slice(idx + q.length))}`;
+    } else {
+      html = esc(st.name);
+    }
+    return `<div class="search-suggestion-item" data-idx="${i}">${html}</div>`;
+  }).join('');
+  box.style.display = 'block';
+
+  box.querySelectorAll('.search-suggestion-item').forEach(el => {
+    el.addEventListener('mousedown', ev => {
+      // mousedown (no click) para que dispare antes del blur del input
+      ev.preventDefault();
+      selectStationSuggestion(parseInt(el.dataset.idx, 10));
+    });
+  });
+}
+
+function highlightStationSuggestion(idx){
+  const box = document.getElementById('searchEstacionSuggestions');
+  if (!box) return;
+  box.querySelectorAll('.search-suggestion-item').forEach(el => el.classList.remove('active'));
+  if (idx >= 0 && idx < stationSuggestionItems.length) {
+    const el = box.querySelector(`.search-suggestion-item[data-idx="${idx}"]`);
+    el?.classList.add('active');
+    el?.scrollIntoView({ block: 'nearest' });
+  }
+  stationSuggestionActiveIdx = idx;
+}
+
+function selectStationSuggestion(idx){
+  const s = stationSuggestionItems[idx];
+  if (!s) return;
+  const input = document.getElementById('searchEstacion');
+  if (input) input.value = s.name;
+  hideStationSuggestions();
+  map.setView([s.latitude, s.longitude], 15);
+  const marker = STATION_MARKERS.get(s.code);
+  if (marker) marker.bindPopup(buildStationPopup(s), { maxWidth: 300 }).openPopup();
+}
+
+function wireStationAutocomplete(){
+  const input = document.getElementById('searchEstacion');
+  if (!input) return;
+  input.addEventListener('input', () => renderStationSuggestions(input.value));
+  input.addEventListener('focus', () => { if (input.value.trim()) renderStationSuggestions(input.value); });
+  input.addEventListener('blur', () => setTimeout(hideStationSuggestions, 150));
+  input.addEventListener('keydown', e => {
+    if (!stationSuggestionItems.length) {
+      if (e.key === 'Enter') searchEstacionByName();
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      highlightStationSuggestion(Math.min(stationSuggestionActiveIdx + 1, stationSuggestionItems.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlightStationSuggestion(Math.max(stationSuggestionActiveIdx - 1, 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (stationSuggestionActiveIdx >= 0) selectStationSuggestion(stationSuggestionActiveIdx);
+      else { hideStationSuggestions(); searchEstacionByName(); }
+    } else if (e.key === 'Escape') {
+      hideStationSuggestions();
+    }
+  });
 }
 
 function searchTrenByNumber(){

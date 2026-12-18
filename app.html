@@ -34,7 +34,7 @@
         <div class="logo-text">
           <span class="logo-name">AvizorCECON</span>
           <span class="logo-sub">CECON · 24h</span>
-          <span class="logo-version">v12.2</span>
+          <span class="logo-version">v12.3</span>
         </div>
       </div>
     </div>
@@ -297,8 +297,9 @@
                 <input type="text" id="searchTren" class="search-input search-input-glow" placeholder="Nº de circulación, ej: 03847">
                 <button class="btn-secondary" id="searchTrenBtn" style="width:100%">Buscar tren</button>
               </div>
-              <div class="search-tab-pane" id="searchPaneEstacion" style="display:none">
-                <input type="text" id="searchEstacion" class="search-input search-input-glow" placeholder="Nombre de estación, ej: Atocha">
+              <div class="search-tab-pane" id="searchPaneEstacion" style="display:none;position:relative">
+                <input type="text" id="searchEstacion" class="search-input search-input-glow" placeholder="Nombre de estación, ej: Atocha" autocomplete="off">
+                <div id="searchEstacionSuggestions" class="search-suggestions" style="display:none"></div>
                 <button class="btn-secondary" id="searchEstacionBtn" style="width:100%">Buscar estación</button>
               </div>
             </div>
@@ -841,7 +842,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/auth.js"></script>
-  <script src="modules/map.js?v=20261218v13"></script>
+  <script src="modules/map.js?v=20261218v14"></script>
   <script src="modules/incidents.js"></script>
   <script src="modules/operations.js"></script>
   <script src="modules/assistant.js"></script>
