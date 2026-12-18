@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.9
+   AVIZORCECON — MAP MODULE v12.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.9] Mapa iniciado');
+  console.log('[AvizorCECON v12.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -252,6 +252,23 @@ async function loadNetworkFile(url, layer, color, label, paneName) {
    (no habia ningun codigo detras). Ahora se usan los avisos oficiales de
    Renfe/Adif (cancelaciones, incidencias, obras) de RadarDeTrenes, que
    se muestran en el panel lateral desplegable (ver wireAlertsPanel). */
+const SEEN_ALERTS_KEY = 'avizor_seen_alert_ids';
+function loadSeenAlertIds(){
+  try { return new Set(JSON.parse(localStorage.getItem(SEEN_ALERTS_KEY) || '[]')); }
+  catch(e) { return new Set(); }
+}
+let seenAlertIds = loadSeenAlertIds();
+
+/* Se llama al abrir el panel (o nada mas verlo abierto con avisos nuevos):
+   da por "vistos" todos los avisos activos ahora mismo y apaga los avisos
+   visuales (parpadeo de la campana / borde rojo del panel). */
+function markAlertsAsSeen(){
+  seenAlertIds = new Set(Object.keys(activeAlerts));
+  try { localStorage.setItem(SEEN_ALERTS_KEY, JSON.stringify([...seenAlertIds])); } catch(e) {}
+  document.getElementById('alertsFab')?.classList.remove('pulse-new');
+  document.getElementById('sidePanel')?.classList.remove('flash-new');
+}
+
 async function loadAlerts() {
   try {
     const r = await fetch(`${RDT_BASE}/alerts?scope=network`, { headers: RDT_HEADERS, signal: AbortSignal.timeout(15000) });
@@ -266,10 +283,29 @@ async function loadAlerts() {
     // justo hoy aunque sigan activos. Se usa una ventana movil de 48h.
     const corte = Date.now() - 48 * 3600 * 1000;
     const recientes = items.filter(it => getAlertTime(it) >= corte);
+    const nuevos = recientes.filter(it => it.id && !seenAlertIds.has(it.id));
     activeAlerts = {};
     recientes.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
     updateAlertsFab();
-    if (document.getElementById('sidePanel')?.classList.contains('open')) renderAlertsPanel();
+    const panelAbierto = document.getElementById('sidePanel')?.classList.contains('open');
+    if (panelAbierto) renderAlertsPanel();
+
+    if (nuevos.length > 0) {
+      if (panelAbierto) {
+        // El panel ya esta abierto: se avisa con un borde rojo
+        // parpadeante unos segundos en vez de con la campana.
+        const panel = document.getElementById('sidePanel');
+        if (panel) {
+          panel.classList.remove('flash-new'); void panel.offsetWidth; // reinicia la animacion si ya estaba
+          panel.classList.add('flash-new');
+          setTimeout(() => panel.classList.remove('flash-new'), 4500);
+        }
+        markAlertsAsSeen();
+      } else {
+        // Panel cerrado: la campana parpadea hasta que se abra.
+        document.getElementById('alertsFab')?.classList.add('pulse-new');
+      }
+    }
   } catch(e) {
     console.warn('[Incidencias] Error:', e.message);
   }
@@ -859,6 +895,7 @@ function openPanel(type){
   if (!panel) return;
   panel.classList.add('open');
   renderAlertsPanel();
+  markAlertsAsSeen();
 }
 function closePanel(){ const p=document.getElementById('sidePanel'); if(p) p.classList.remove('open'); }
 

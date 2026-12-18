@@ -937,6 +937,14 @@ select option { background: var(--bg-elevated); }
   transition: all 0.15s;
 }
 .alerts-fab:hover { background: var(--bg-elevated); border-color: var(--accent); }
+
+/* Campana parpadeando: ha entrado una noticia/alerta nueva y el panel
+   esta cerrado. Se apaga en cuanto se abre el panel (markAlertsAsSeen). */
+@keyframes alertsFabPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(227,6,19,0); border-color: var(--border); }
+  50%      { box-shadow: 0 0 0 6px rgba(227,6,19,0.45); border-color: var(--accent); }
+}
+.alerts-fab.pulse-new { animation: alertsFabPulse 1s ease-in-out infinite; }
 .alerts-fab-badge {
   position: absolute;
   top: -4px;
@@ -1879,6 +1887,13 @@ select option { background: var(--bg-elevated); }
   transform: translateX(100%);
   transition: transform 0.25s ease;
 }
+/* Borde rojo parpadeante: ha entrado una noticia/alerta nueva mientras
+   el panel ya estaba abierto (unos segundos, para que se note). */
+@keyframes sidePanelFlash {
+  0%, 100% { outline: 3px solid transparent; }
+  50%      { outline: 3px solid #f85149; }
+}
+.side-panel.flash-new { outline-offset: -3px; animation: sidePanelFlash 0.7s ease-in-out 6; }
 .side-panel.open { transform: translateX(0); }
 
 .side-panel-header {
