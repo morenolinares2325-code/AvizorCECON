@@ -72,6 +72,12 @@ body {
   display: inline-flex;
   margin-bottom: 12px;
 }
+.auth-logo-img img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 14px;
+}
 .auth-brand h1 {
   font-size: 22px;
   font-weight: 700;
