@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.3
+   AVIZORCECON — MAP MODULE v10.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -181,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.3] Mapa iniciado');
+  console.log('[AvizorCECON v10.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -929,7 +929,22 @@ const TWITTER_ACCOUNTS = {
   // de emergencias (personas en via, incendios cerca de la infraestructura,
   // atropellos, etc.) que afectan directamente a la circulacion.
   '112cmadrid':     { nombre: '112 Madrid',           desc: 'Emergencias 112 Comunidad de Madrid (relevante para incidencias de seguridad en Cercanías Madrid)' },
-  emergenciescat:   { nombre: 'Protecció Civil Catalunya', desc: 'Dirección General de Protección Civil de la Generalitat (relevante para Rodalies/FGC)' }
+  emergenciescat:   { nombre: 'Protecció Civil Catalunya', desc: 'Dirección General de Protección Civil de la Generalitat (relevante para Rodalies/FGC)' },
+  Emergencias112:       { nombre: '112 Andalucía',        desc: 'Emergencias 112 Andalucía (relevante para Cercanías Sevilla, Málaga, Cádiz)' },
+  GVA112:               { nombre: '112 C. Valenciana',    desc: 'Emergencias 112 Generalitat Valenciana (relevante para Cercanías Valencia)' },
+  Axencia112:           { nombre: '112 Galicia',          desc: 'Axencia Galega de Emerxencias (relevante para Cercanías Galicia)' },
+  SOS_DEIAK:            { nombre: '112 Euskadi',          desc: 'Emergencias del País Vasco (relevante para Cercanías Bilbao/San Sebastián)' },
+  emergencias112cyl:    { nombre: '112 Castilla y León',  desc: 'Emergencias 112 Castilla y León' },
+  '112rmurcia':         { nombre: '112 Murcia',           desc: 'Emergencias 112 Región de Murcia (relevante para Cercanías Murcia/Alicante)' },
+  '112Canarias':        { nombre: '112 Canarias',         desc: 'Emergencias 112 Canarias' },
+  proteccion112:        { nombre: '112 Aragón',           desc: 'Emergencias 112 Aragón (relevante para Cercanías Zaragoza)' },
+  SEPA_Asturias:        { nombre: '112 Asturias',         desc: 'Servicio de Emergencias del Principado de Asturias (relevante para Cercanías Asturias)' },
+  '112ib':              { nombre: '112 Baleares',         desc: 'Emergencias 112 Illes Balears' },
+  emergencias112clm:    { nombre: '112 Castilla-La Mancha', desc: 'Emergencias 112 Castilla-La Mancha' },
+  SOSNavarra:           { nombre: '112 Navarra',          desc: 'Emergencias SOS Navarra' },
+  '112cantabria':       { nombre: '112 Cantabria',        desc: 'Emergencias 112 Cantabria' },
+  emergencias112ex:     { nombre: '112 Extremadura',      desc: 'Emergencias 112 Extremadura' },
+  iryo_es:              { nombre: 'Iryo',                 desc: 'Operador privado de Alta Velocidad (incidencias propias)' }
 };
 
 function loadTwitterEmbed(handle){
