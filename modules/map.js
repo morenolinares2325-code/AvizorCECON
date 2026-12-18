@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v12.3
+   AVIZORCECON — MAP MODULE v12.4
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v12.3] Mapa iniciado');
+  console.log('[AvizorCECON v12.4] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1673,6 +1673,22 @@ function hideStationSuggestions(){
   stationSuggestionActiveIdx = -1;
 }
 
+function positionStationSuggestions(){
+  // El desplegable se posiciona con position:fixed, calculado a partir
+  // de donde esta el input en la pantalla, en vez de con position:absolute
+  // dentro de .map-search-box: esa caja tiene overflow:hidden (para
+  // redondear bien sus esquinas) y cortaba la lista cuando salian varias
+  // estaciones.
+  const box = document.getElementById('searchEstacionSuggestions');
+  const input = document.getElementById('searchEstacion');
+  if (!box || !input) return;
+  const r = input.getBoundingClientRect();
+  box.style.position = 'fixed';
+  box.style.left = r.left + 'px';
+  box.style.top = (r.bottom + 2) + 'px';
+  box.style.width = r.width + 'px';
+}
+
 function renderStationSuggestions(query){
   const box = document.getElementById('searchEstacionSuggestions');
   if (!box) return;
@@ -1689,6 +1705,7 @@ function renderStationSuggestions(query){
 
   if (!stationSuggestionItems.length) { hideStationSuggestions(); return; }
   stationSuggestionActiveIdx = -1;
+  positionStationSuggestions();
 
   box.innerHTML = stationSuggestionItems.map((st, i) => {
     // Resalta la parte del nombre que coincide con lo escrito, conservando

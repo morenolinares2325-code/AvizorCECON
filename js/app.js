@@ -42,6 +42,31 @@ let currentProfile = null;
 
   document.getElementById('logoutBtn')?.addEventListener('click', () => logout());
 
+  /* Pantalla completa: oculta la barra de direcciones y pestañas del
+     navegador para aprovechar todo el monitor (util en pantallas de sala
+     de control). Se usa la API nativa de pantalla completa del navegador,
+     no un truco visual: al salir (boton de nuevo, o Esc) vuelve a lo de
+     siempre. El icono cambia segun el estado, tambien si se sale con Esc. */
+  const fsBtn = document.getElementById('fullscreenBtn');
+  const fsIcon = document.getElementById('fullscreenIcon');
+  const ICON_EXPANDIR = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
+  const ICON_CONTRAER = '<path d="M9 3v4a2 2 0 0 1-2 2H3"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M9 21v-4a2 2 0 0 0-2-2H3"/><path d="M15 21v-4a2 2 0 0 1 2-2h4"/>';
+  function actualizarIconoFullscreen(){
+    const activo = !!document.fullscreenElement;
+    if (fsIcon) fsIcon.innerHTML = activo ? ICON_CONTRAER : ICON_EXPANDIR;
+    if (fsBtn) fsBtn.title = activo ? 'Salir de pantalla completa' : 'Ampliar a pantalla completa';
+  }
+  fsBtn?.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {
+        showToast ? showToast('El navegador no permite pantalla completa aquí') : null;
+      });
+    }
+  });
+  document.addEventListener('fullscreenchange', actualizarIconoFullscreen);
+
   // Nav buttons
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => switchModule(btn.dataset.module));
