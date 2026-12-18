@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.4
+   AVIZORCECON — MAP MODULE v10.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -181,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.4] Mapa iniciado');
+  console.log('[AvizorCECON v10.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -320,6 +320,13 @@ async function loadFleet() {
     const extra = await loadCercaniasOficialExtra(trains);
     if (extra.length) trains.push(...extra);
 
+    // Igual que con Cercanias, pero con el feed oficial de Renfe de Larga
+    // Distancia/AVE (flotaLD.json) — RadarDeTrenes sigue siendo la base;
+    // esto solo rellena huecos cuando RadarDeTrenes no trae un tren que
+    // el feed oficial de Renfe si tiene en ese momento.
+    const extraLD = await loadLargaDistanciaOficialExtra(trains);
+    if (extraLD.length) trains.push(...extraLD);
+
     updateTrains(trains);
     showStatus(`${trains.length} trenes activos`, trains.length ? 'ok' : 'warn');
     if (window.updateLiveStatus) updateLiveStatus(trains.length);
@@ -366,6 +373,46 @@ async function loadCercaniasOficialExtra(trains){
     return extra;
   } catch(e) {
     console.warn('[Flota] Feed oficial de Renfe (Cercanías) no disponible ahora mismo:', e.message);
+    return [];
+  }
+}
+
+/* Igual que loadCercaniasOficialExtra pero para el feed oficial de Renfe
+   de Larga Distancia/AVE (tiempo-real.largorecorrido.renfe.com). Misma
+   logica: solo anade trenes que no esten ya en "trains" a menos de 300m,
+   nunca sustituye ni duplica, y si falla no afecta a nada mas. */
+async function loadLargaDistanciaOficialExtra(trains){
+  try {
+    const r = await fetch('https://tiempo-real.largorecorrido.renfe.com/renfe-visor/flotaLD.json', { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const lista = Array.isArray(data.trenes) ? data.trenes : [];
+    const extra = [];
+    lista.forEach(tr => {
+      const lat = tr.latitud, lon = tr.longitud;
+      if (typeof lat !== 'number' || typeof lon !== 'number') return;
+      if (!inSpain(lat, lon)) return;
+      const yaEsta = trains.some(t => haversineKm([t.latitude, t.longitude], [lat, lon]) < 0.3);
+      if (yaEsta) return; // RadarDeTrenes ya trae este tren, no se duplica
+      const codigo = tr.codComercial || tr.mat || 'LD';
+      const retraso = parseInt(tr.ultRetraso, 10);
+      extra.push({
+        id: 'ld_' + codigo,
+        trainCode: String(codigo),
+        productCategory: 'LD',
+        productName: 'Larga Distancia',
+        originCode: tr.codOrigen,
+        destinationCode: tr.codDestino,
+        nextStationCode: tr.codEstSig,
+        latitude: lat,
+        longitude: lon,
+        delayMinutes: Number.isFinite(retraso) ? retraso : null,
+        fuenteOficialRenfe: true
+      });
+    });
+    return extra;
+  } catch(e) {
+    console.warn('[Flota] Feed oficial de Renfe (Larga Distancia) no disponible ahora mismo:', e.message);
     return [];
   }
 }
