@@ -30,10 +30,9 @@ let currentProfile = null;
   const nameEl = document.getElementById('currentUser');
   if (nameEl) nameEl.textContent = currentProfile.name;
 
-  const adminBtn = document.getElementById('adminBtn');
-  if (adminBtn) {
-    adminBtn.style.display = currentProfile.role === 'admin' ? '' : 'none';
-    adminBtn.addEventListener('click', openAdmin);
+  const navAdminBtn = document.getElementById('navAdminBtn');
+  if (navAdminBtn) {
+    navAdminBtn.style.display = currentProfile.role === 'admin' ? '' : 'none';
   }
 
   document.getElementById('logoutBtn')?.addEventListener('click', () => logout());
@@ -69,22 +68,10 @@ function switchModule(id) {
   if (id === 'operations' && window.initOperations) initOperations();
   if (id === 'assistant' && window.initAssistant) initAssistant();
   if (id === 'meteo' && window.initMeteo) initMeteo();
+  if (id === 'admin') { loadAdminUsers(); loadAdminContext(); }
 }
 
 /* ---------- Admin panel ---------- */
-function openAdmin() {
-  if (!currentProfile || currentProfile.role !== 'admin') return;
-  document.getElementById('adminPanel').classList.remove('hidden');
-  loadAdminUsers();
-  loadAdminContext();
-}
-
-function closeAdmin() {
-  document.getElementById('adminPanel').classList.add('hidden');
-}
-
-document.getElementById('closeAdminBtn')?.addEventListener('click', closeAdmin);
-
 // Admin tabs
 document.querySelectorAll('.admin-tab').forEach(tab => {
   tab.addEventListener('click', () => {
