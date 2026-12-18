@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.0
+   AVIZORCECON — MAP MODULE v11.1
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -181,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.0] Mapa iniciado');
+  console.log('[AvizorCECON v11.1] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -344,7 +344,7 @@ async function loadFleet() {
    que siempre, esto es un añadido, nunca un reemplazo. */
 async function loadCercaniasOficialExtra(trains){
   try {
-    const r = await fetch('/api/renfe-cercanias', { signal: AbortSignal.timeout(8000) });
+    const r = await fetch('https://gtfsrt.renfe.com/vehicle_positions.json', { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     const entidades = Array.isArray(data.entity) ? data.entity : [];
@@ -383,7 +383,7 @@ async function loadCercaniasOficialExtra(trains){
    nunca sustituye ni duplica, y si falla no afecta a nada mas. */
 async function loadLargaDistanciaOficialExtra(trains){
   try {
-    const r = await fetch('/api/renfe-larga-distancia', { signal: AbortSignal.timeout(8000) });
+    const r = await fetch('https://tiempo-real.largorecorrido.renfe.com/renfe-visor/flotaLD.json', { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     const lista = Array.isArray(data.trenes) ? data.trenes : [];
