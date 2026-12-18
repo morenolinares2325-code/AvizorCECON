@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v11.2
+   AVIZORCECON — MAP MODULE v11.3
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -187,7 +187,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v11.2] Mapa iniciado');
+  console.log('[AvizorCECON v11.3] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1379,13 +1379,20 @@ async function addMapEvent(tipo, latlng){
   const payload = { tipo, nota, lat: latlng.lat, lng: latlng.lng, created_at: new Date().toISOString() };
   try {
     const r = await supaFetch('map_events', { method:'POST', body: JSON.stringify(payload) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) {
+      // Antes este error se tragaba sin mas: ahora se ve en pantalla
+      // (en vez de tener que abrir la consola del navegador) para
+      // poder saber exactamente que esta fallando.
+      let detalle = '';
+      try { detalle = (await r.json()).message || ''; } catch(e2) {}
+      throw new Error(`HTTP ${r.status}${detalle ? ': ' + detalle : ''}`);
+    }
     const rows = await r.json();
     drawMapEvent(rows[0] || { ...payload, id: 'local-' + Date.now() });
     showStatus('Evento marcado', 'ok');
   } catch(e) {
     drawMapEvent({ ...payload, id: 'local-' + Date.now() });
-    showStatus('Marcado solo en esta sesión (falta ejecutar el SQL de map_events)', 'warn');
+    showStatus(`Marcado solo en esta sesión — error real: ${e.message}`, 'warn');
   }
 }
 
