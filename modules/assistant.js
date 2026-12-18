@@ -60,9 +60,18 @@ async function sendChatMessage(presetText) {
     chatHistory.push({ role: 'assistant', content: reply });
   } catch (e) {
     removeThinking(thinkingId);
-    // Sin IA externa conectada: buscamos primero en los documentos
-    // subidos (por palabras clave) y si no hay nada, en los
-    // protocolos fijos de respaldo.
+    if (e.isUserFacing) {
+      // Límite diario superado o cuenta no aprobada: se avisa tal cual,
+      // sin caer al asistente local (daría una respuesta que no viene
+      // a cuento con lo que de verdad ha pasado).
+      appendMessage('assistant', `⚠️ ${e.message}`);
+      chatHistory.push({ role: 'assistant', content: e.message });
+      scrollChat();
+      return;
+    }
+    // Sin IA externa conectada (o fallo de red): buscamos primero en
+    // los documentos subidos (por palabras clave) y si no hay nada,
+    // en los protocolos fijos de respaldo.
     const hit = searchContextDocs(text);
     const reply = hit
       ? `📄 **Según "${hit.filename}"** _(búsqueda por palabras clave — sin IA externa conectada)_:\n\n${hit.text}`
@@ -105,7 +114,16 @@ async function callAssistantAPI(userMessage) {
     })
   });
 
-  if (!res.ok) throw new Error('Edge Function no disponible');
+  if (!res.ok) {
+    // 403 (no aprobado) y 429 (límite diario superado) traen un mensaje
+    // claro desde la propia función: se muestra tal cual en vez de caer
+    // al asistente local, que daría una respuesta confusa en ese caso.
+    let serverMsg = '';
+    try { serverMsg = (await res.json()).error || ''; } catch(e) {}
+    const err = new Error(serverMsg || 'Edge Function no disponible');
+    err.isUserFacing = (res.status === 403 || res.status === 429) && !!serverMsg;
+    throw err;
+  }
   const data = await res.json();
   return data.reply || data.content || data.message || 'Sin respuesta';
 }

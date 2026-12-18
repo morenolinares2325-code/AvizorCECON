@@ -27,6 +27,11 @@ let currentProfile = null;
 
   currentProfile = { name: profile.name, role: profile.role };
 
+  // Limpieza automática de datos antiguos (ver applyRetentionIfDue más
+  // abajo): como mucho una vez al día por sesión, sin bloquear el
+  // arranque de la app si falla o tarda.
+  applyRetentionIfDue().catch(() => {});
+
   const nameEl = document.getElementById('currentUser');
   if (nameEl) nameEl.textContent = currentProfile.name;
 
@@ -68,7 +73,7 @@ function switchModule(id) {
   if (id === 'operations' && window.initOperations) initOperations();
   if (id === 'assistant' && window.initAssistant) initAssistant();
   if (id === 'meteo' && window.initMeteo) initMeteo();
-  if (id === 'admin') { loadAdminUsers(); loadAdminContext(); }
+  if (id === 'admin') { loadAdminUsers(); loadAdminContext(); loadRetentionConfig(); }
 }
 
 /* ---------- Admin panel ---------- */
@@ -135,20 +140,73 @@ async function deleteUser(userId) {
   loadAdminUsers();
 }
 
-/* ---------- Admin: Retention ---------- */
+/* ---------- Admin: Retention ----------
+   Antes esto solo guardaba la configuración (y encima con PATCH, que
+   si no existía todavía la fila "retention" en app_config no creaba
+   nada y se perdía en silencio) pero no borraba nada de verdad. Ahora:
+   - loadRetentionConfig() rellena los <select> con lo guardado la
+     última vez, en vez de mostrar siempre los valores por defecto.
+   - el guardado usa POST + upsert (igual que el resto de la app), así
+     que funciona tanto la primera vez como las siguientes.
+   - applyRetentionIfDue() aplica el borrado de verdad: se llama una
+     vez al entrar en la pestaña de administración, y como mucho una
+     vez al día (se guarda la fecha en localStorage para no repetirlo
+     en cada visita). No es un cron en el servidor —aquí no se puede
+     programar uno sin acceso a la CLI de Supabase—, pero con que un
+     admin entre de vez en cuando al panel es suficiente para que no
+     se acumulen datos antiguos indefinidamente. */
+async function loadRetentionConfig() {
+  try {
+    const res = await supaFetch('app_config?key=eq.retention&select=value');
+    const rows = await res.json();
+    const cfg = rows[0]?.value || {};
+    if (cfg.ret_incidents) document.getElementById('retIncidents').value = cfg.ret_incidents;
+    if (cfg.ret_ops) document.getElementById('retOps').value = cfg.ret_ops;
+    if (cfg.ret_events) document.getElementById('retEvents').value = cfg.ret_events;
+  } catch (e) { /* app_config puede no existir todavía: se queda con los valores por defecto del HTML */ }
+}
+
 document.getElementById('saveRetentionBtn')?.addEventListener('click', async () => {
   const config = {
     ret_incidents: document.getElementById('retIncidents').value,
     ret_ops: document.getElementById('retOps').value,
     ret_events: document.getElementById('retEvents').value
   };
-  await supaFetch('app_config?key=eq.retention', {
-    method: 'PATCH',
+  await supaFetch('app_config', {
+    method: 'POST',
     headers: { 'Prefer': 'resolution=merge-duplicates' },
     body: JSON.stringify({ key: 'retention', value: config })
   });
   showToast('Configuración guardada');
+  localStorage.removeItem(RETENTION_LAST_RUN_KEY); // para que se aplique ya con los nuevos días, no al día siguiente
+  applyRetentionIfDue(true);
 });
+
+const RETENTION_LAST_RUN_KEY = 'avizor_retention_last_run';
+
+async function applyRetentionIfDue(force) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!force && localStorage.getItem(RETENTION_LAST_RUN_KEY) === today) return;
+  try {
+    const res = await supaFetch('app_config?key=eq.retention&select=value');
+    const rows = await res.json();
+    const cfg = rows[0]?.value;
+    if (!cfg) return; // nada configurado todavía: no se borra nada
+
+    const borrar = async (tabla, dias) => {
+      const d = parseInt(dias, 10);
+      if (!d) return;
+      const cutoff = new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
+      try { await supaFetch(`${tabla}?created_at=lt.${cutoff}`, { method: 'DELETE' }); }
+      catch (e) { console.warn(`[Retención] fallo al limpiar ${tabla}:`, e.message); }
+    };
+    await borrar('incidents', cfg.ret_incidents);
+    await borrar('operations', cfg.ret_ops);
+    await borrar('map_events', cfg.ret_events);
+
+    localStorage.setItem(RETENTION_LAST_RUN_KEY, today);
+  } catch (e) { /* sin conexión a app_config: se reintenta en la próxima visita */ }
+}
 
 /* ---------- Admin: Context ---------- */
 async function loadAdminContext() {

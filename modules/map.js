@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v10.10
+   AVIZORCECON — MAP MODULE v11.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -181,7 +181,7 @@ function initMap() {
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v10.10] Mapa iniciado');
+  console.log('[AvizorCECON v11.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -1514,6 +1514,22 @@ async function guardarInstalacion(){
    IGN sigue disponible desde su propio checkbox en la barra lateral)
    ========================================== */
 function wireMapSearch(){
+  // Plegado/desplegado del buscador flotante: arranca plegado (clase
+  // "collapsed" puesta en app.html) para no tapar el mapa. Se recuerda
+  // la preferencia en localStorage para que no se tenga que desplegar
+  // cada vez que se recarga la pagina.
+  const searchBox = document.getElementById('mapSearchBox');
+  const searchToggle = document.getElementById('mapSearchToggle');
+  const MAP_SEARCH_OPEN_KEY = 'avizor_map_search_open';
+  if (searchBox && localStorage.getItem(MAP_SEARCH_OPEN_KEY) === '1') {
+    searchBox.classList.remove('collapsed');
+  }
+  searchToggle?.addEventListener('click', () => {
+    const abierto = searchBox.classList.toggle('collapsed') === false;
+    localStorage.setItem(MAP_SEARCH_OPEN_KEY, abierto ? '1' : '0');
+    if (abierto) document.getElementById('searchTren')?.focus();
+  });
+
   document.querySelectorAll('.search-tab-btn[data-stab]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.search-tab-btn[data-stab]').forEach(b => b.classList.remove('active'));
