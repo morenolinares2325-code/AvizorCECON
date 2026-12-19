@@ -2474,6 +2474,7 @@ select option { background: var(--bg-elevated); }
 }
 .tren-chip:hover { background: var(--accent-color, #2f81f7); color: #fff; }
 .tren-chip.active { background: rgba(47,129,247,.18); border-color: var(--accent-color, #2f81f7); }
+.panel-estacion-chip-todos { font-weight: 700; margin-right: 4px; }
 
 /* ===== Paneles de Estación ===== */
 .panel-estacion-card {

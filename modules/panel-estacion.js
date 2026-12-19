@@ -16,12 +16,19 @@
 
     const stationCode = (manual && manual.value.trim()) ? manual.value.trim() : (sel ? sel.value : '');
     const traffic = [...document.querySelectorAll('#panelEstacionTraffic .panel-estacion-chip.active')]
-      .map(c => c.dataset.val);
+      .map(c => c.dataset.val)
+      .filter(v => v !== 'todos');
+    // Si esta activo "Todos" (o no queda ningun tipo marcado, por si se
+    // deseleccionan todos a mano), se piden los 5 tipos explicitamente —
+    // Ferropanel necesita el parametro "traffic" relleno para mostrar
+    // todo, no vale con omitirlo.
+    const todosLosTipos = ['cercanias', 'regional', 'larga-distancia', 'alta-velocidad', 'servicio-interno'];
+    const trafficFinal = traffic.length ? traffic : todosLosTipos;
 
     const params = new URLSearchParams({
       interfaz: `adif-infotren-vista-${vista}`,
       stationCode: stationCode,
-      traffic: traffic.join(','),
+      traffic: trafficFinal.join(','),
       languages: 'ESP',
       fontSize: '1',
       showHeader: 'true',
@@ -46,10 +53,28 @@
       });
     }
 
+    // Chips de trafico: "Todos" esta activo por defecto (se ve todo).
+    // Pulsar un tipo concreto selecciona SOLO ese tipo (no se suma al
+    // resto, que es lo que confundia: antes todos empezaban marcados y
+    // pulsar uno en realidad lo quitaba, dejando los demas encendidos).
+    // Pulsar varios tipos concretos los va añadiendo entre si (multi-
+    // seleccion), y pulsar "Todos" limpia la seleccion concreta y vuelve
+    // a mostrarlo todo.
     const trafficGroup = document.getElementById('panelEstacionTraffic');
     if (trafficGroup) {
-      trafficGroup.querySelectorAll('.panel-estacion-chip').forEach(chip => {
-        chip.addEventListener('click', () => chip.classList.toggle('active'));
+      const chips = trafficGroup.querySelectorAll('.panel-estacion-chip');
+      const chipTodos = trafficGroup.querySelector('.panel-estacion-chip-todos');
+      chips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          if (chip === chipTodos) {
+            chips.forEach(c => c.classList.toggle('active', c === chipTodos));
+            return;
+          }
+          chipTodos.classList.remove('active');
+          chip.classList.toggle('active');
+          const algunoActivo = [...chips].some(c => c !== chipTodos && c.classList.contains('active'));
+          if (!algunoActivo) chipTodos.classList.add('active');
+        });
       });
     }
 
