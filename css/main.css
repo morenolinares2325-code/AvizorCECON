@@ -2066,6 +2066,7 @@ select option { background: var(--bg-elevated); }
 }
 .alert-text { font-size: 12.5px; line-height: 1.4; color: var(--text-primary); }
 .alert-train { margin-top: 6px; font-size: 11px; color: var(--text-secondary); }
+.alert-stations { margin-top: 4px; font-size: 11px; color: var(--text-secondary); }
 
 .alert-zone { display: flex; flex-direction: column; gap: 8px; }
 .alert-zone-header {

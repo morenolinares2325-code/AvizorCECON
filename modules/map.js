@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v12.4
+   AVIZORCECON — MAP MODULE v12.5
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -188,7 +188,7 @@ function initMap() {
   map.on('zoomend', renderStations);
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v12.4] Mapa iniciado');
+  console.log('[AvizorCECON v12.5] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
@@ -929,6 +929,11 @@ function renderAlertCard(a){
   const train = a.train
     ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
     : '';
+  // Estacion(es) a la que afecta el aviso, cuando el dato lo trae. Antes
+  // no se mostraba y en avisos que no son de un tren concreto (la mayoria
+  // de Cercanias) no se veia a que lugar se referia el aviso.
+  const stationsTxt = (a.stations||[]).map(s => esc(s.label)).filter(Boolean).join(', ');
+  const stations = (!train && stationsTxt) ? `<div class="alert-stations">📍 ${stationsTxt}</div>` : '';
   return `<div class="alert-card${sev==='rojo' ? ' alert-card-critico' : ''}" style="border-left-color:${borderColor}">
       <div class="alert-card-head">
         <span class="alert-kind" style="color:${meta.color}">${meta.icon} ${meta.label}</span>
@@ -936,6 +941,7 @@ function renderAlertCard(a){
         <span class="alert-network">${hora ? hora + (networks ? ' · ' : '') : ''}${networks}</span>
       </div>
       ${lines ? `<div class="alert-lines">${lines}</div>` : ''}
+      ${stations}
       <div class="alert-text">${cleanAlertText(a.text)}</div>
       ${train}
     </div>`;
@@ -958,28 +964,27 @@ function renderAlertsPanel(){
     return;
   }
 
-  // Agrupar por zona geografica y, dentro de cada zona, ordenar de mas
-  // reciente a mas antigua.
-  const groups = {};
-  items.forEach(a => {
-    const r = getAlertRegion(a);
-    if (!groups[r.key]) groups[r.key] = { def: r, items: [] };
-    groups[r.key].items.push(a);
-  });
-  const zoneOrder = ['centro','norte','sur','este','larga_media','otras'];
-  const orderedGroups = zoneOrder.map(k => groups[k]).filter(Boolean);
+  if (currentZoneFilter === 'all') {
+    // Con "todas las zonas" se prioriza ver que van entrando avisos: una
+    // sola lista ordenada por hora real, sin agrupar por zona (agrupar
+    // escondia un aviso recien llegado si su zona salia mas abajo en el
+    // orden fijo, y daba sensacion de que no llegaban avisos nuevos).
+    const ordenados = [...items].sort((a,b) => getAlertTime(b) - getAlertTime(a));
+    body.innerHTML = ordenados.map(renderAlertCard).join('');
+    return;
+  }
 
-  body.innerHTML = orderedGroups.map(g => {
-    g.items.sort((a,b) => getAlertTime(b) - getAlertTime(a));
-    return `<div class="alert-zone">
+  // Zona concreta seleccionada: un solo grupo, ordenado por hora.
+  const r = getAlertRegion(items[0]);
+  const ordenados = [...items].sort((a,b) => getAlertTime(b) - getAlertTime(a));
+  body.innerHTML = `<div class="alert-zone">
       <div class="alert-zone-header">
-        <span class="alert-zone-title">${esc(g.def.label)}</span>
-        <span class="alert-zone-sub">${esc(g.def.sub)}</span>
-        <span class="alert-zone-count">${g.items.length}</span>
+        <span class="alert-zone-title">${esc(r.label)}</span>
+        <span class="alert-zone-sub">${esc(r.sub)}</span>
+        <span class="alert-zone-count">${ordenados.length}</span>
       </div>
-      ${g.items.map(renderAlertCard).join('')}
+      ${ordenados.map(renderAlertCard).join('')}
     </div>`;
-  }).join('');
 }
 
 function wireAlertsPanel(){
