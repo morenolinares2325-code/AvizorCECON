@@ -95,7 +95,6 @@ function switchModule(id) {
   // Inicializar módulo al mostrarlo
   if (id === 'map' && window.initMap) initMap();
   if (id === 'incidents' && window.initIncidents) initIncidents();
-  if (id === 'operations' && window.initOperations) initOperations();
   if (id === 'assistant' && window.initAssistant) initAssistant();
   if (id === 'meteo' && window.initMeteo) initMeteo();
   if (id === 'admin') { loadAdminUsers(); loadAdminContext(); loadRetentionConfig(); }

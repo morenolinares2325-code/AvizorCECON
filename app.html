@@ -48,18 +48,18 @@
           <span class="nav-btn-sub">Tráfico y red en vivo</span>
         </span>
       </button>
+      <button class="nav-btn" data-module="paneles">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span class="nav-btn-text">
+          <span class="nav-btn-title">Paneles de Estación</span>
+          <span class="nav-btn-sub">Vías, llegadas y salidas</span>
+        </span>
+      </button>
       <button class="nav-btn" data-module="incidents">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
         <span class="nav-btn-text">
           <span class="nav-btn-title">Informes VS</span>
           <span class="nav-btn-sub">Incidencias y partes</span>
-        </span>
-      </button>
-      <button class="nav-btn" data-module="operations">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="7" rx="2"/><circle cx="7.5" cy="20.5" r="1.5"/><circle cx="16.5" cy="20.5" r="1.5"/><path d="M5 11V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
-        <span class="nav-btn-text">
-          <span class="nav-btn-title">Listado Material rodante</span>
-          <span class="nav-btn-sub">Material rodante y UT</span>
         </span>
       </button>
       <button class="nav-btn" data-module="assistant">
@@ -425,6 +425,77 @@
       </div>
     </section>
 
+    <!-- MODULE: PANELES DE ESTACIÓN -->
+    <section id="mod-paneles" class="module">
+      <div class="module-layout">
+        <div class="module-header">
+          <h2>Paneles de Estación</h2>
+          <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
+        </div>
+        <p class="hint">Consulta el panel real de llegadas/salidas de cualquier estación de Adif (vía, andén, hora, producto...). Se abre en una pestaña nueva: es una herramienta de un tercero (Ferropanel), no oficial ni afiliada a Adif, por eso no se muestra incrustada dentro de la app.</p>
+
+        <div class="panel-estacion-card">
+          <div class="panel-estacion-row">
+            <div class="panel-estacion-field">
+              <label for="panelEstacionSelect">Estación</label>
+              <select id="panelEstacionSelect">
+                <optgroup label="Madrid / Comunidad de Madrid">
+                  <option value="17000">Madrid-Chamartín-Clara Campoamor</option>
+                  <option value="60000">Madrid Pta. Atocha - Almudena Grandes (Larga Distancia/AVE)</option>
+                  <option value="18000">Madrid-Atocha Cercanías</option>
+                  <option value="18101">Madrid-Sol</option>
+                  <option value="10000">Madrid-Príncipe Pío</option>
+                  <option value="60200">Aranjuez</option>
+                  <option value="35001">Leganés</option>
+                  <option value="70103">Alcalá de Henares</option>
+                  <option value="70200">Guadalajara</option>
+                </optgroup>
+                <optgroup label="Otras capitales">
+                  <option value="71801">Barcelona-Sants</option>
+                  <option value="03216">Valencia-Joaquín Sorolla</option>
+                  <option value="51003">Sevilla-Santa Justa</option>
+                  <option value="54413">Málaga-María Zambrano</option>
+                  <option value="71000">Zaragoza-Delicias</option>
+                  <option value="13200">Bilbao-Abando</option>
+                  <option value="08004">Segovia-Guiomar</option>
+                  <option value="50500">Córdoba</option>
+                </optgroup>
+              </select>
+            </div>
+            <div class="panel-estacion-field">
+              <label>Vista</label>
+              <div class="seg-group" id="panelEstacionVista">
+                <button type="button" class="seg-btn active" data-vista="departures">Salidas</button>
+                <button type="button" class="seg-btn" data-vista="arrivals">Llegadas</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-estacion-row">
+            <div class="panel-estacion-field panel-estacion-field-wide">
+              <label for="panelEstacionCodigoManual">¿No está en la lista? Código Adif manual</label>
+              <input type="text" id="panelEstacionCodigoManual" placeholder="Ej: 60200" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="panel-estacion-field">
+            <label>Tipo de tráfico a mostrar</label>
+            <div class="tren-chips" id="panelEstacionTraffic">
+              <span class="tren-chip panel-estacion-chip active" data-val="cercanias">Cercanías</span>
+              <span class="tren-chip panel-estacion-chip active" data-val="regional">Regional</span>
+              <span class="tren-chip panel-estacion-chip active" data-val="larga-distancia">Larga Distancia</span>
+              <span class="tren-chip panel-estacion-chip active" data-val="alta-velocidad">Alta Velocidad</span>
+              <span class="tren-chip panel-estacion-chip active" data-val="servicio-interno">Servicio interno</span>
+            </div>
+          </div>
+
+          <button class="btn-primary panel-estacion-btn" id="panelEstacionAbrir">↗ Abrir panel en pestaña nueva</button>
+
+          <p class="hint panel-estacion-aviso">Datos servidos por <strong>Ferropanel</strong> (proyecto de un tercero, Rubén Buzón — no oficial ni afiliado a Adif) a partir del software real de Adif "Infotren Vista". Al depender de un servicio externo no hay garantía de que siga funcionando igual en el futuro.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- MODULE 2: INCIDENTS -->
     <section id="mod-incidents" class="module">
       <div class="module-layout">
@@ -527,31 +598,6 @@
             </div>
             <div id="correccionAgentesList" class="correccion-list"></div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- MODULE 3: LISTADO DE TRENES -->
-    <section id="mod-operations" class="module">
-      <div class="module-layout">
-        <div class="module-header">
-          <h2>Listado Material rodante</h2>
-          <div style="display:flex;gap:8px;">
-            <button class="btn-secondary back-to-map-btn" data-module="map">&larr; Volver al mapa</button>
-          </div>
-        </div>
-
-        <div class="trenes-layout">
-          <p class="hint" style="margin-bottom:10px">Busca por serie (ej: <strong>465</strong>) o por número de UT (ej: <strong>446100</strong>) para ver la composición de coches y datos técnicos. Catálogo en construcción: se amplía en próximas versiones.</p>
-
-          <div style="position:relative;max-width:420px">
-            <input type="text" id="trenesSearchInput" class="search-input search-input-glow" placeholder="Ej: 465 o 446100" autocomplete="off">
-            <div id="trenesSuggestions" class="search-suggestions" style="display:none"></div>
-          </div>
-
-          <div id="trenesEjemplos" class="tren-chips" style="margin-top:10px"></div>
-
-          <div id="trenesResultado" style="margin-top:16px"></div>
         </div>
       </div>
     </section>
@@ -779,10 +825,9 @@
   <script src="js/auth.js"></script>
   <script src="modules/map.js?v=20261219v13"></script>
   <script src="modules/incidents.js"></script>
-  <script src="modules/trenes-data.js"></script>
-  <script src="modules/trenes.js"></script>
   <script src="modules/assistant.js"></script>
   <script src="modules/meteo.js?v=20261211M"></script>
+  <script src="modules/panel-estacion.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
