@@ -17,14 +17,37 @@
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
 
-  // Dado lo que escribe el usuario, separa el codigo de serie (3 digitos) de
-  // un posible numero de unidad/remolque a continuacion. Ej: "446100" ->
-  // serie "446", numeroUnidad 100. "446" -> serie "446", sin numero.
+  // Codigos de rol que de verdad se usan como sufijo en el material (ver
+  // ROLE_CODES mas abajo): al final del numero de coche a veces se pone
+  // una letra para distinguir el coche motor (M) del remolque (R) o del
+  // remolque/motor con cabina (Rc/Mc) — "465050M" NO es el mismo coche
+  // que "465050R", aunque compartan el mismo numero base de la UT.
+  const LETRA_VALIDA = /^(MC|RC|RI|M|R)$/;
+
+  // Dado lo que escribe el usuario, separa el codigo de serie (3 digitos),
+  // un posible numero de unidad/remolque y, al final, una posible letra de
+  // rol (M/R/Mc/Rc/Ri). Ej: "446100" -> serie "446", numeroUnidad 100.
+  // "465050M" -> serie "465", numeroUnidad 50, letraRol "M".
+  // "465-050-R" (con guiones) tambien se admite.
   function parseConsulta(q) {
     const limpio = (q || '').replace(/\s+/g, '').toUpperCase();
-    const m = limpio.match(/^(\d{3})[-\/]?(\d{1,4})?$/);
-    if (m) return { serieTexto: m[1], numeroUnidad: m[2] ? parseInt(m[2], 10) : null };
-    return { serieTexto: limpio, numeroUnidad: null };
+    const m = limpio.match(/^(\d{3})[-\/]?(\d{1,4})?[-\/]?([A-Z]{1,2})?$/);
+    if (m) {
+      const letra = m[3] && LETRA_VALIDA.test(m[3]) ? m[3] : null;
+      return { serieTexto: m[1], numeroUnidad: m[2] ? parseInt(m[2], 10) : null, letraRol: letra };
+    }
+    return { serieTexto: limpio, numeroUnidad: null, letraRol: null };
+  }
+
+  // Extrae el codigo de rol (M/R/Mc/Rc/Ri) del final de un texto de rol
+  // tipo "Motor (M)" o "Remolque con cabina (Rc)". Devuelve null si el rol
+  // no tiene un codigo reconocido (ej. "Cabeza tractora (motor)" en AVE/
+  // Talgo, que no sigue esta convencion de letra+numero).
+  function letraDeRol(rol) {
+    const m = String(rol || '').match(/\(([A-Za-z]{1,3})\)\s*$/);
+    if (!m) return null;
+    const cod = m[1].toUpperCase();
+    return LETRA_VALIDA.test(cod) ? cod : null;
   }
 
   function buscarSeries(query) {
@@ -35,7 +58,7 @@
     }).slice(0, 8);
   }
 
-  function renderComposicion(serie, numeroUnidad) {
+  function renderComposicion(serie, numeroUnidad, letraRol) {
     if (!serie.formacion || !serie.formacion.length) {
       return '<p class="hint">Composición no disponible todavía para esta serie.</p>';
     }
@@ -48,33 +71,62 @@
       const coches = serie.formula.calcular(numeroUnidad);
       // La UT se nombra por uno de estos coches (el que marca "rol" con
       // "(UT)"); lo destacamos pero SIN quitarlo de la lista: la numeración
-      // completa de todos los coches, UT incluida, va siempre entera.
+      // completa de todos los coches, UT incluida, va siempre entera. Si
+      // ademas se pidio una letra de rol concreta (M/R/Mc/Rc), se destaca
+      // tambien ese coche (puede coincidir con el de la UT o ser otro).
       filas = coches.map((c, i) => {
         const esUT = /\(UT\)/i.test(c.rol);
+        const cod = letraDeRol(c.rol);
+        const esBuscado = letraRol && cod === letraRol;
+        const destacar = esUT || esBuscado;
         return `
-        <div class="tren-coche-row${esUT ? ' tren-coche-ut' : ''}">
+        <div class="tren-coche-row${destacar ? ' tren-coche-ut' : ''}">
           <span class="tren-coche-pos">Coche ${i + 1}</span>
           <span class="tren-coche-rol">${esc(c.rol)}</span>
-          <span class="tren-coche-num">${esc(c.numero)}${esUT ? ' ★' : ''}</span>
+          <span class="tren-coche-num">${esc(c.numero)}${destacar ? ' ★' : ''}</span>
         </div>`;
       }).join('');
       return `<div class="tren-composicion">${filas}</div>
         <p class="hint">${esc(serie.formula.descripcion)}</p>`;
     }
-    filas = serie.formacion.map((rol, i) => `
-      <div class="tren-coche-row">
+    // Sin formula verificada: no se inventa un numero distinto por coche,
+    // pero SI se aplica la convencion real de campo que confirmo el
+    // usuario — el mismo numero de UT con una letra de rol al final
+    // (465050M = coche motor, 465050R = coche remolque de esa misma UT).
+    // Cuando varios coches comparten rol (ej. los dos motores de un
+    // M-R-R-M) comparten tambien ese mismo numero+letra: en la practica no
+    // se distinguen entre si por numeracion, solo por su posicion fisica
+    // (cabeza/cola), que es justo lo que muestra esta lista.
+    const basePadded = numeroUnidad ? String(numeroUnidad).padStart(3, '0') : null;
+    filas = serie.formacion.map((rol, i) => {
+      const cod = letraDeRol(rol);
+      const numTxt = (basePadded && cod) ? `${serie.codigo}-${basePadded}${cod}` : '';
+      const esBuscado = letraRol && cod === letraRol;
+      return `
+      <div class="tren-coche-row${esBuscado ? ' tren-coche-ut' : ''}">
         <span class="tren-coche-pos">Coche ${i + 1}</span>
         <span class="tren-coche-rol">${esc(rol)}</span>
-      </div>`).join('');
+        ${numTxt ? `<span class="tren-coche-num">${esc(numTxt)}${esBuscado ? ' ★' : ''}</span>` : ''}
+      </div>`;
+    }).join('');
     const avisoNumero = numeroUnidad
-      ? '<p class="hint">Para esta serie no se calcula la numeración exacta de cada coche (varía por reformas históricas de la unidad); usa el orden de coches de abajo para identificar la posición en el parte.</p>'
+      ? '<p class="hint">Numeración por letra de rol (M = motor, R = remolque, Mc/Rc = con cabina) sobre el número de UT consultado: es la convención habitual de campo, pero puede variar en alguna unidad concreta por reformas históricas — contrástalo con la UT real si tienes alguna duda en un parte.</p>'
       : '';
     return `<div class="tren-composicion">${filas}</div>${avisoNumero}`;
   }
 
-  function renderFicha(serie, numeroUnidad) {
+  const CATEGORIA_ACENTO = {
+    cercanias: '#dc3545',
+    media_distancia: '#ff6b35',
+    ave_ld: '#8e44ad',
+    locomotoras: '#6c757d',
+  };
+  const ROL_NOMBRE = { M: 'motor', R: 'remolque', MC: 'motor con cabina', RC: 'remolque con cabina', RI: 'remolque intermedio' };
+
+  function renderFicha(serie, numeroUnidad, letraRol) {
+    const acento = CATEGORIA_ACENTO[serie.categoria] || 'var(--accent-color,#2f81f7)';
     if (serie.estado === 'pendiente') {
-      return `<div class="tren-card tren-card-pendiente">
+      return `<div class="tren-card tren-card-pendiente" style="border-left-color:${acento}">
         <div class="tren-card-head">
           <span class="tren-card-serie">${esc(serie.codigo)}</span>
           <span class="tren-card-cat">${esc(serie.categoriaLabel || CATEGORIA_LABEL[serie.categoria] || '')}</span>
@@ -83,45 +135,48 @@
         <p class="hint">⏳ Ficha técnica pendiente de completar en una próxima versión.</p>
       </div>`;
     }
-    const utTxt = numeroUnidad ? `${esc(serie.codigo)}-${String(numeroUnidad).padStart(3, '0')}` : '';
-    return `<div class="tren-card">
+    const basePadded = numeroUnidad ? String(numeroUnidad).padStart(3, '0') : '';
+    const utTxt = numeroUnidad ? `${esc(serie.codigo)}-${basePadded}` : '';
+    const rolTxt = letraRol ? (ROL_NOMBRE[letraRol] || letraRol.toLowerCase()) : '';
+    return `<div class="tren-card" style="border-left-color:${acento}">
       <div class="tren-card-head">
         <span class="tren-card-serie">${esc(serie.codigo)}</span>
-        <span class="tren-card-cat">${esc(CATEGORIA_LABEL[serie.categoria] || '')}</span>
+        <span class="tren-card-cat" style="color:${acento}">${esc(CATEGORIA_LABEL[serie.categoria] || '')}</span>
       </div>
-      ${utTxt ? `<div class="tren-ut-destacada">UT: <strong>${utTxt}</strong></div>` : ''}
       <h3>${esc(serie.nombre)}</h3>
-      <div class="tren-card-meta">
-        ${serie.fabricante ? `<span>🏭 ${esc(serie.fabricante)}</span>` : ''}
-        ${serie.anios ? `<span>📅 ${esc(serie.anios)}</span>` : ''}
-        ${serie.coches ? `<span>🚃 ${esc(String(serie.coches))} coches</span>` : ''}
+      ${utTxt ? `<div class="tren-ut-destacada">
+          <span class="tren-ut-label">UT consultada</span>
+          <span class="tren-ut-num">${utTxt}${letraRol ? `<small>${esc(letraRol)}</small>` : ''}</span>
+          ${rolTxt ? `<span class="tren-ut-rol">coche ${esc(rolTxt)}</span>` : ''}
+        </div>` : ''}
+      <div class="tren-card-tiles">
+        ${serie.fabricante ? `<div class="tren-tile"><span class="tren-tile-ico">🏭</span><span class="tren-tile-label">Fabricante</span><span class="tren-tile-val">${esc(serie.fabricante)}</span></div>` : ''}
+        ${serie.anios ? `<div class="tren-tile"><span class="tren-tile-ico">📅</span><span class="tren-tile-label">Años</span><span class="tren-tile-val">${esc(serie.anios)}</span></div>` : ''}
+        ${serie.coches ? `<div class="tren-tile"><span class="tren-tile-ico">🚃</span><span class="tren-tile-label">Coches</span><span class="tren-tile-val">${esc(String(serie.coches))}</span></div>` : ''}
+        ${serie.velocidad ? `<div class="tren-tile"><span class="tren-tile-ico">⚡</span><span class="tren-tile-label">Velocidad</span><span class="tren-tile-val">${esc(serie.velocidad)}</span></div>` : ''}
+        ${serie.tension ? `<div class="tren-tile"><span class="tren-tile-ico">🔌</span><span class="tren-tile-label">Tensión</span><span class="tren-tile-val">${esc(serie.tension)}</span></div>` : ''}
+        ${serie.anchoVia ? `<div class="tren-tile"><span class="tren-tile-ico">📏</span><span class="tren-tile-label">Ancho de vía</span><span class="tren-tile-val">${esc(serie.anchoVia)}</span></div>` : ''}
+        ${serie.potencia ? `<div class="tren-tile"><span class="tren-tile-ico">💪</span><span class="tren-tile-label">Potencia</span><span class="tren-tile-val">${esc(serie.potencia)}</span></div>` : ''}
+        ${serie.capacidad ? `<div class="tren-tile"><span class="tren-tile-ico">🧍</span><span class="tren-tile-label">Capacidad</span><span class="tren-tile-val">${esc(serie.capacidad)}</span></div>` : ''}
       </div>
       <h4>Numeración completa de todos los coches (de cabeza a cola, UT incluida)</h4>
-      ${renderComposicion(serie, numeroUnidad)}
-      <h4>Prestaciones</h4>
-      <div class="tren-card-meta">
-        ${serie.velocidad ? `<span>⚡ ${esc(serie.velocidad)}</span>` : ''}
-        ${serie.tension ? `<span>🔌 ${esc(serie.tension)}</span>` : ''}
-        ${serie.anchoVia ? `<span>📏 ${esc(serie.anchoVia)}</span>` : ''}
-        ${serie.potencia ? `<span>💪 ${esc(serie.potencia)}</span>` : ''}
-        ${serie.capacidad ? `<span>🧍 ${esc(serie.capacidad)}</span>` : ''}
-      </div>
-      ${serie.notas ? `<p class="hint">${esc(serie.notas)}</p>` : ''}
+      ${renderComposicion(serie, numeroUnidad, letraRol)}
+      ${serie.notas ? `<h4>Notas</h4><p class="hint">${esc(serie.notas)}</p>` : ''}
     </div>`;
   }
 
   function mostrarResultado(query) {
     const cont = document.getElementById('trenesResultado');
     if (!cont) return;
-    const { serieTexto, numeroUnidad } = parseConsulta(query);
+    const { serieTexto, numeroUnidad, letraRol } = parseConsulta(query);
     const exacto = TRENES_DATA.find(s => normTxt(s.codigo) === normTxt(serieTexto) || normTxt(s.codigo).split('/').includes(normTxt(serieTexto)));
     if (exacto) {
-      cont.innerHTML = renderFicha(exacto, numeroUnidad);
+      cont.innerHTML = renderFicha(exacto, numeroUnidad, letraRol);
       return;
     }
     const candidatas = buscarSeries(serieTexto);
     if (candidatas.length === 1) {
-      cont.innerHTML = renderFicha(candidatas[0], numeroUnidad);
+      cont.innerHTML = renderFicha(candidatas[0], numeroUnidad, letraRol);
     } else if (candidatas.length > 1) {
       cont.innerHTML = `<p class="hint">Varias coincidencias, elige una:</p>
         <div class="tren-chips">${candidatas.map(s => `<button class="tren-chip" data-codigo="${esc(s.codigo)}">${esc(s.codigo)}</button>`).join('')}</div>`;

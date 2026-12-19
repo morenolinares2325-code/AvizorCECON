@@ -2465,7 +2465,7 @@ select option { background: var(--bg-elevated); }
 .map-style-picker:hover { border-color: var(--accent); color: var(--text-primary); }
 .map-style-picker:hover .map-style-select { color: var(--text-primary); }
 
-/* ===== Listado de trenes (v12.6) ===== */
+/* ===== Listado de trenes (v12.6 / rediseño v12.10) ===== */
 .tren-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .tren-chip {
   padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border-color, #30363d);
@@ -2473,27 +2473,61 @@ select option { background: var(--bg-elevated); }
   cursor: pointer; transition: background .15s;
 }
 .tren-chip:hover { background: var(--accent-color, #2f81f7); color: #fff; }
+
+/* La ficha ya no se queda en una isla estrecha a la izquierda (antes
+   max-width:520px): ocupa todo el ancho disponible de la seccion, con un
+   techo generoso para que siga siendo legible en pantallas muy anchas. */
 .tren-card {
-  border: 1px solid var(--border-color, #30363d); border-radius: 10px; padding: 16px;
-  background: var(--bg-secondary, #161b22); max-width: 520px;
+  border: 1px solid var(--border-color, #30363d); border-left: 4px solid var(--accent-color,#2f81f7);
+  border-radius: 12px; padding: 22px 26px; background: var(--bg-secondary, #161b22);
+  max-width: 980px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
 }
 .tren-card-pendiente { opacity: .8; }
 .tren-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.tren-card-serie { font-size: 20px; font-weight: 700; }
-.tren-card-cat { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.tren-card-serie { font-size: 30px; font-weight: 800; letter-spacing: .01em; }
+.tren-card-cat {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  padding: 4px 10px; border-radius: 20px; background: rgba(255,255,255,.06);
+}
+.tren-card h3 { margin: 6px 0 16px; font-size: 18px; color: var(--text-secondary); font-weight: 500; }
+.tren-card h4 {
+  margin: 22px 0 10px; font-size: 12.5px; color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: .06em; border-top: 1px solid var(--border-color,#30363d); padding-top: 16px;
+}
+
+/* UT consultada: ahora es un bloque grande y claro, no una pildora
+   pequeña, para que sea lo primero que salte a la vista (pedido por el
+   usuario: "primero UT"). */
 .tren-ut-destacada {
-  margin-top: 4px; font-size: 15px; padding: 6px 10px; border-radius: 6px;
-  background: rgba(47,129,247,.12); border: 1px solid rgba(47,129,247,.35); display: inline-block;
+  margin: 4px 0 18px; padding: 14px 18px; border-radius: 10px; display: flex; align-items: baseline;
+  flex-wrap: wrap; gap: 10px 14px;
+  background: rgba(47,129,247,.12); border: 1px solid rgba(47,129,247,.35);
 }
-.tren-card h3 { margin: 10px 0 4px; font-size: 16px; }
-.tren-card h4 { margin: 14px 0 6px; font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
-.tren-card-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: var(--text-secondary); }
-.tren-composicion { display: flex; flex-direction: column; gap: 4px; }
+.tren-ut-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+.tren-ut-num { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tren-ut-num small { font-size: 15px; color: var(--accent-color,#2f81f7); margin-left: 2px; }
+.tren-ut-rol { font-size: 13px; color: var(--text-secondary); background: rgba(255,255,255,.05); padding: 3px 9px; border-radius: 20px; }
+
+/* Datos tecnicos en "tiles" (antes era texto pequeño en una sola linea
+   envuelta): cada dato en su propia tarjetita con icono grande, para que
+   la ficha llene el espacio en vez de quedar escueta. */
+.tren-card-tiles {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;
+}
+.tren-tile {
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 10px;
+  background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06);
+}
+.tren-tile-ico { font-size: 20px; }
+.tren-tile-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin-top: 2px; }
+.tren-tile-val { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+
+.tren-composicion { display: flex; flex-direction: column; gap: 6px; }
 .tren-coche-row {
-  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px;
-  background: rgba(255,255,255,.03); font-size: 13px;
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px;
+  background: rgba(255,255,255,.035); font-size: 14px; border: 1px solid transparent;
 }
-.tren-coche-ut { background: rgba(47,129,247,.14); border: 1px solid rgba(47,129,247,.3); }
-.tren-coche-pos { font-weight: 600; min-width: 62px; }
-.tren-coche-rol { flex: 1; color: var(--text-secondary); }
-.tren-coche-num { font-variant-numeric: tabular-nums; font-weight: 600; }
+.tren-coche-ut { background: rgba(47,129,247,.14); border-color: rgba(47,129,247,.4); }
+.tren-coche-pos { font-weight: 700; min-width: 70px; color: var(--text-secondary); }
+.tren-coche-rol { flex: 1; }
+.tren-coche-num { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; }
