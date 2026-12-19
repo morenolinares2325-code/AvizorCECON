@@ -158,12 +158,11 @@ const TRENES_DATA = [
   },
   {
     codigo: '598',
-    nombre: 'Serie 598 (diésel, Media Distancia)',
+    nombre: 'Serie 598 "R-598" (diésel basculante, Media Distancia)',
     categoria: 'media_distancia',
     categoriaLabel: 'Media Distancia',
     fabricante: 'CAF',
-    estado: 'pendiente',
-    notas: 'Ficha técnica pendiente de completar en una próxima versión.',
+    notas: 'Automotor diésel con tecnología basculante (toma curvas más rápido inclinando la caja), conocido como "R-598". Usado en líneas de Media Distancia como Madrid-Extremadura. Composición exacta de coches pendiente de confirmar con una fuente fiable.',
   },
 
   // ===================== AVE / ALTA VELOCIDAD =====================
@@ -184,13 +183,15 @@ const TRENES_DATA = [
   },
   {
     codigo: '100',
-    nombre: 'AVE S-100 (familia TGV)',
+    nombre: 'AVE S-100 (familia TGV Atlantique)',
     categoria: 'ave_ld',
     categoriaLabel: 'AVE / Larga Distancia',
     fabricante: 'Alstom / CAF',
     anios: 'en servicio desde 1992',
-    estado: 'pendiente',
-    notas: 'Primer tren de alta velocidad de España, basado en la plataforma TGV de Alstom. Composición de coches pendiente de confirmar.',
+    formacion: ['Cabeza tractora (motor)', 'Coches remolque intermedios (plataforma TGV Atlantique)', 'Cabeza tractora (motor)'],
+    potencia: '8.800 kW (dos cabezas motrices de 4.400 kW cada una)',
+    velocidad: '300 km/h',
+    notas: 'Primer tren de alta velocidad de España (1992), derivado directamente de los TGV Atlantique franceses. El número exacto de coches remolque de cada composición está pendiente de confirmar con una fuente fiable.',
   },
   {
     codigo: '102',
@@ -295,11 +296,12 @@ const TRENES_DATA = [
   },
   {
     codigo: '313',
-    nombre: 'Locomotora diésel de maniobras 313',
+    nombre: 'Locomotora diésel-eléctrica 313 (ex-1300)',
     categoria: 'locomotoras',
     categoriaLabel: 'Mercancías / Maniobras',
-    estado: 'pendiente',
-    notas: 'Ficha técnica pendiente de completar en una próxima versión (parte del parque ya fuera de servicio en Renfe).',
+    fabricante: 'Alco / Euskalduna (modelo ALCo DL535S / RSD-39)',
+    anios: '1965–1967 (50 unidades, numeradas originalmente 1301 a 1350)',
+    notas: 'Prácticamente retirada del parque activo de Renfe: la mayoría de unidades se vendieron a otros operadores (CP en Portugal, Trenes de Buenos Aires en Argentina) o a industrias privadas. Si aparece alguna en activo, es probable que sea en un apartadero industrial o de un operador distinto a Renfe.',
   },
 ];
 
