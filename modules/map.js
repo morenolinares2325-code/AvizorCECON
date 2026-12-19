@@ -187,6 +187,15 @@ function initMap() {
   map.on('moveend zoomend', schedulePKReload);
   map.on('moveend zoomend', scheduleInstalacionesOSMReload);
   map.on('zoomend', renderStations);
+  // FALLO CORREGIDO (circulos de agrupacion de trenes con numero
+  // incorrecto justo al hacer zoom): el refresco periodico de clusters
+  // durante la interpolacion (ver tickInterpolation) ayuda, pero puede
+  // quedarse hasta ~300ms desfasado. Para que el numero sea siempre
+  // correcto justo en el instante en que el usuario deja de hacer zoom
+  // (que es cuando de verdad se fija en el circulo), se fuerza aqui un
+  // refresco completo e incondicional del arbol de clusters nada mas
+  // terminar el gesto de zoom/desplazamiento.
+  map.on('zoomend moveend', () => { if (trainLayer && trainLayer.refreshClusters) trainLayer.refreshClusters(); });
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
   console.log('[AvizorCECON v12.6] Mapa iniciado');
@@ -670,12 +679,25 @@ function closeTrainInfoCard(){
 }
 window.closeTrainInfoCard = closeTrainInfoCard;
 
-/* Numero de material/UT (ej. "465045", "100002"): no todas las fuentes lo
-   traen (ver materialNumber anadido en loadCercaniasOficialExtra /
-   loadLargaDistanciaOficialExtra). Se prueban tambien otros nombres de
-   campo por si RadarDeTrenes (la fuente principal) lo da con otra clave,
-   sin inventar nada: si no viene en los datos de ese tren, no se muestra. */
+/* Numero de material/UT (ej. "100-007", "121-020"). CONFIRMADO en los
+   datos reales de RadarDeTrenes (fuente principal de la flota): el campo
+   es "rollingStock", una lista de codigos (normalmente uno, pero puede
+   traer dos si el tren circula en composicion doble/UT acopladas). Esta
+   disponible para AVE/Avlo, Alvia/Larga Distancia y Media Distancia —
+   NO esta disponible para Cercanias (RadarDeTrenes no lo publica para
+   ese tipo de servicio, y el feed oficial de Renfe que podria rellenar
+   ese hueco esta bloqueado por CORS desde el navegador, ver
+   loadCercaniasOficialExtra). Se dejan tambien otros nombres de campo
+   por si cambia la API, pero sin inventar nada si no viene el dato. */
+function formatMaterialNum(raw){
+  const s = String(raw).trim();
+  if (/^\d{6}$/.test(s)) return s.slice(0,3) + '-' + s.slice(3);
+  return s;
+}
 function materialNumberOf(t){
+  if (Array.isArray(t.rollingStock) && t.rollingStock.length) {
+    return t.rollingStock.map(formatMaterialNum).join(' + ');
+  }
   return t.materialNumber || t.vehicleNumber || t.unitNumber || t.rollingStockNumber
     || t.equipmentNumber || t.formationId || t.mat || null;
 }
@@ -696,7 +718,7 @@ function buildTrainInfoCardHTML(t){
       <div><b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}</div>
       <div><b>Velocidad:</b> ${velTxt}</div>
       <div><b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span></div>
-      ${matNum ? '' : `<div class="hint" style="margin-top:4px">Número de material no disponible para este tren en la fuente de datos actual.</div>`}
+      ${matNum ? '' : `<div class="hint" style="margin-top:4px">Número de material no disponible para este tren${(t.productCategory||'').toUpperCase()==='CERC' ? ' (Cercanías no publica este dato en la fuente actual)' : ' en la fuente de datos actual'}.</div>`}
     </div>`;
 }
 
@@ -992,6 +1014,26 @@ function cleanAlertText(text){
   return esc(parts.length > 1 ? parts[parts.length - 1] : parts[0]);
 }
 
+/* "hace X min/h/d" a partir de un instante absoluto. Se usa para mostrar
+   cuando AvizorCECON detecto el aviso (ver alertSeenAt), que es un dato
+   bien distinto de la hora de salida programada del tren afectado (esa
+   ya se ve dentro de la linea del tren, "(17:00)"). Antes se mostraba esa
+   hora de salida arriba del todo como si fuera "la hora del aviso", y
+   encima con la API en vivo verificada no existe ningun campo que de
+   verdad diga cuando se comunico un aviso. CONFIRMADO: la API de
+   RadarDeTrenes no trae activeFrom en ningun aviso real. */
+function timeAgoTxt(ms){
+  if (!ms) return '';
+  const diff = Date.now() - ms;
+  if (diff < 90000) return 'detectado ahora mismo';
+  const min = Math.round(diff/60000);
+  if (min < 60) return `detectado hace ${min} min`;
+  const h = Math.floor(min/60);
+  if (h < 24) return `detectado hace ${h} h`;
+  const d = Math.floor(h/24);
+  return `detectado hace ${d} d`;
+}
+
 function renderAlertCard(a){
   const meta = ALERT_KIND_META[a.kind] || ALERT_KIND_META.otros;
   const sev = getAlertSeverity(a);
@@ -1001,16 +1043,15 @@ function renderAlertCard(a){
     : (sev === 'ambar' ? `<span class="alert-sev alert-sev-ambar">🟠 Operativo</span>` : '');
   const networks = (a.networks||[]).map(n => esc(n.name)).join(', ');
   const lines = (a.lines||[]).map(l => `<span class="alert-chip">${esc(l.label)}</span>`).join('');
-  const ts = getAlertTime(a);
-  let hora = '';
-  if (ts) {
-    const d = new Date(ts);
-    const hoyInicio = new Date(); hoyInicio.setHours(0,0,0,0);
-    const horaTxt = d.toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'});
-    // Si el aviso no es de hoy, se añade la fecha para no confundirlo con
-    // una hora de hoy (importante ahora que se muestran avisos de hasta 48h).
-    hora = d.getTime() >= hoyInicio.getTime() ? horaTxt : d.toLocaleDateString('es-ES', {day:'2-digit',month:'2-digit'}) + ' ' + horaTxt;
-  }
+  // FALLO CORREGIDO: antes esta "hora" era la hora de salida programada
+  // del tren (o activeFrom, que nunca llega de verdad), asi que si varios
+  // avisos se veian por primera vez en el mismo refresco (p.ej. al
+  // recargar la pagina y cargarse de golpe) o compartian hora de salida,
+  // aparecian todos iguales. Ahora se muestra desde cuando lo detecto
+  // esta app (siempre distinto segun va pasando el tiempo entre
+  // refrescos de 60s), y la hora de salida del tren se ve aparte, dentro
+  // de la linea del tren mas abajo.
+  const hora = a.id ? timeAgoTxt(alertSeenAt[a.id]) : '';
   const train = a.train
     ? `<div class="alert-train">🚆 ${esc(a.train.product||'')} ${esc(a.train.number||'')} — ${esc(a.train.origin||'')} → ${esc(a.train.destination||'')} (${esc(a.train.departure||'')})</div>`
     : '';
