@@ -1,5 +1,5 @@
 /* ==========================================
-   AVIZORCECON — MAP MODULE v12.6
+   AVIZORCECON — MAP MODULE v13.0
    Estaciones + interpolacion suave + lineas mas claras
    ========================================== */
 'use strict';
@@ -198,7 +198,7 @@ function initMap() {
   map.on('zoomend moveend', () => { if (trainLayer && trainLayer.refreshClusters) trainLayer.refreshClusters(); });
   map.on('click', onMapClickForPlacement);
   showStatus('Cargando...', 'info');
-  console.log('[AvizorCECON v12.6] Mapa iniciado');
+  console.log('[AvizorCECON v13.0] Mapa iniciado');
 }
 
 /* ========== LÍNEAS (geometría real, mas gruesas y opacas para destacar sobre ORM) ========== */
