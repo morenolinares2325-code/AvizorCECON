@@ -943,6 +943,11 @@ select option { background: var(--bg-elevated); }
   cursor: pointer;
 }
 .train-info-card-close:hover { background: rgba(0,0,0,0.45); }
+.train-info-card-mat {
+  font-weight: 500;
+  font-size: 12px;
+  opacity: 0.85;
+}
 .train-info-card-body {
   padding: 10px 14px 12px;
 }

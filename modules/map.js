@@ -56,6 +56,7 @@ const RDT_HEADERS = { 'Accept': 'application/json' };
 
 /* Estado de interpolacion: id -> {marker, from:[lat,lng], to:[lat,lng], t0, dur} */
 const trainStates = new Map();
+let clusterTickCounter = 0;
 const FLEET_INTERVAL = 20000;
 const ALERTS_INTERVAL = 60000; // avisos Renfe/Adif se refrescan cada 60s
 const EVENTS_INTERVAL = 15000; // eventos marcados a mano por cualquier operador
@@ -259,6 +260,26 @@ function loadSeenAlertIds(){
 }
 let seenAlertIds = loadSeenAlertIds();
 
+/* Momento en que AvizorCECON detecta por primera vez cada aviso (clave:
+   id del aviso). FALLO CORREGIDO: antes se ordenaba "mas reciente primero"
+   usando activeFrom o, si faltaba, la hora de salida programada del tren
+   afectado — pero esa hora puede ser mas tarde en el dia (ej. un tren que
+   sale a las 17:00 aunque ahora sean las 11:17) y no indica en absoluto
+   cuando se comunico el aviso. Eso hacia que avisos mas antiguos (de un
+   tren con salida tardia) aparecieran por delante de avisos mas nuevos
+   (de un tren con salida mas temprana). Lo unico fiable que tenemos es
+   el instante en que esta app vio el aviso por primera vez (se consulta
+   cada 60s), asi que se guarda aqui y es lo que manda para el orden. */
+const ALERT_SEEN_AT_KEY = 'avizor_alert_seen_at';
+function loadAlertSeenAt(){
+  try { return JSON.parse(localStorage.getItem(ALERT_SEEN_AT_KEY) || '{}'); }
+  catch(e) { return {}; }
+}
+function saveAlertSeenAt(){
+  try { localStorage.setItem(ALERT_SEEN_AT_KEY, JSON.stringify(alertSeenAt)); } catch(e) {}
+}
+let alertSeenAt = loadAlertSeenAt();
+
 /* Se llama al abrir el panel (o nada mas verlo abierto con avisos nuevos):
    da por "vistos" todos los avisos activos ahora mismo y apaga los avisos
    visuales (parpadeo de la campana / borde rojo del panel). */
@@ -275,6 +296,13 @@ async function loadAlerts() {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const json = await r.json();
     const items = json.items || [];
+    // Registrar la primera vez que vemos cada aviso (ver ALERT_SEEN_AT_KEY
+    // arriba): esto es lo que decide el orden "mas nuevo primero", no la
+    // hora de salida del tren ni activeFrom.
+    let seenAtChanged = false;
+    items.forEach(it => {
+      if (it.id && !alertSeenAt[it.id]) { alertSeenAt[it.id] = Date.now(); seenAtChanged = true; }
+    });
     // Algunos avisos (sobre todo "obras") llevan activos desde hace meses:
     // se descartan aqui para que el panel no se llene de ruido antiguo.
     // Antes se usaba "desde las 00:00 de hoy", pero eso dejaba fuera avisos
@@ -286,6 +314,11 @@ async function loadAlerts() {
     const nuevos = recientes.filter(it => it.id && !seenAlertIds.has(it.id));
     activeAlerts = {};
     recientes.forEach(it => { if (it.id) activeAlerts[it.id] = it; });
+    // Limpieza: se olvida el "primer visto" de avisos que ya no estan
+    // activos, para que el mapa guardado en localStorage no crezca sin fin.
+    const idsActivos = new Set(recientes.map(it => it.id).filter(Boolean));
+    Object.keys(alertSeenAt).forEach(id => { if (!idsActivos.has(id)) { delete alertSeenAt[id]; seenAtChanged = true; } });
+    if (seenAtChanged) saveAlertSeenAt();
     updateAlertsFab();
     const panelAbierto = document.getElementById('sidePanel')?.classList.contains('open');
     if (panelAbierto) renderAlertsPanel();
@@ -427,9 +460,15 @@ async function loadCercaniasOficialExtra(trains){
       if (yaEsta) return; // RadarDeTrenes ya trae este tren, no se duplica
       const etiqueta = (veh.vehicle && (veh.vehicle.label || veh.vehicle.id)) || ent.id || 'Cercanías';
       const codigo = String(etiqueta).split('-')[0] || etiqueta;
+      // El GTFS-RT oficial de Renfe suele traer en "label"/"id" el numero
+      // fisico de la unidad/material (ej. "465-045"), no solo la linea. Se
+      // guardaba solo la primera parte (antes del guion) como "codigo" y el
+      // resto se perdia: ahora se conserva la etiqueta completa como numero
+      // de material para poder mostrarla junto al numero de circulacion.
       extra.push({
         id: 'rt_' + (ent.id || codigo),
         trainCode: codigo,
+        materialNumber: String(etiqueta).replace(/^0+/, '') || undefined,
         productCategory: 'CERC',
         productName: 'Cercanías',
         latitude: pos.latitude,
@@ -465,9 +504,15 @@ async function loadLargaDistanciaOficialExtra(trains){
       if (yaEsta) return; // RadarDeTrenes ya trae este tren, no se duplica
       const codigo = tr.codComercial || tr.mat || 'LD';
       const retraso = parseInt(tr.ultRetraso, 10);
+      // "mat" en el feed oficial de Renfe es el numero de material/UT (ej.
+      // "100002", "465045"). Antes solo se usaba como respaldo del numero
+      // de circulacion si faltaba codComercial, y se perdia en cuanto
+      // ambos campos venian juntos (el caso normal). Se guarda aparte para
+      // poder mostrarlo junto al numero de circulacion en la ficha del tren.
       extra.push({
         id: 'ld_' + codigo,
         trainCode: String(codigo),
+        materialNumber: tr.mat ? String(tr.mat) : undefined,
         productCategory: 'LD',
         productName: 'Larga Distancia',
         originCode: tr.codOrigen,
@@ -625,13 +670,24 @@ function closeTrainInfoCard(){
 }
 window.closeTrainInfoCard = closeTrainInfoCard;
 
+/* Numero de material/UT (ej. "465045", "100002"): no todas las fuentes lo
+   traen (ver materialNumber anadido en loadCercaniasOficialExtra /
+   loadLargaDistanciaOficialExtra). Se prueban tambien otros nombres de
+   campo por si RadarDeTrenes (la fuente principal) lo da con otra clave,
+   sin inventar nada: si no viene en los datos de ese tren, no se muestra. */
+function materialNumberOf(t){
+  return t.materialNumber || t.vehicleNumber || t.unitNumber || t.rollingStockNumber
+    || t.equipmentNumber || t.formationId || t.mat || null;
+}
+
 function buildTrainInfoCardHTML(t){
   const c = col(t);
   const delayTxt = t.delayMinutes != null ? (t.delayMinutes > 0 ? `+${t.delayMinutes} min` : 'En hora') : '—';
   const velTxt = typeof t.speedKmh === 'number' ? `${Math.round(t.speedKmh)} km/h` : '—';
+  const matNum = materialNumberOf(t);
   return `
     <div class="train-info-card-head" style="background:${c}">
-      <span>🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}</span>
+      <span>🚆 ${esc(t.productName||t.productCategory||'Tren')} ${esc(t.trainCode||'')}${matNum ? ` <span class="train-info-card-mat">· Material ${esc(String(matNum))}</span>` : ''}</span>
       <button class="train-info-card-close" onclick="closeTrainInfoCard()" title="Cerrar">✕</button>
     </div>
     <div class="train-info-card-body">
@@ -640,12 +696,14 @@ function buildTrainInfoCardHTML(t){
       <div><b>Próxima parada:</b> ${esc(t.nextStationName||t.nextStationCode||'—')}</div>
       <div><b>Velocidad:</b> ${velTxt}</div>
       <div><b>Retraso:</b> <span style="color:${t.delayMinutes>0?'#dc3545':'#28a745'}">${delayTxt}</span></div>
+      ${matNum ? '' : `<div class="hint" style="margin-top:4px">Número de material no disponible para este tren en la fuente de datos actual.</div>`}
     </div>`;
 }
 
 /* Se ejecuta cada 100ms: mueve cada marcador un poquito hacia su destino */
 function tickInterpolation() {
   const now = performance.now();
+  const movidos = [];
   trainStates.forEach(st => {
     const elapsed = now - st.t0;
     let frac = elapsed / st.dur;
@@ -655,7 +713,25 @@ function tickInterpolation() {
     const lat = st.from[0] + (st.to[0] - st.from[0]) * eased;
     const lng = st.from[1] + (st.to[1] - st.from[1]) * eased;
     st.marker.setLatLng([lat, lng]);
+    movidos.push(st.marker);
   });
+  // FALLO CORREGIDO: Leaflet.markercluster NO recalcula el arbol interno
+  // de clusters solo porque un marcador se mueva con setLatLng (solo lo
+  // hacia al anadir/quitar un marcador). Como los trenes se mueven 10
+  // veces por segundo via interpolacion sin avisar nunca al grupo de
+  // clusters, el arbol se iba quedando con las posiciones antiguas: por
+  // eso un circulo podia decir "4" y al hacer zoom (que fuerza a
+  // Leaflet.markercluster a repartir de nuevo los marcadores en clusters
+  // usando ese arbol desfasado) solo aparecia 1 circulacion. Se llama a
+  // refreshClusters() para que el recuento y la posicion de cada circulo
+  // cuadren siempre con la realidad. No se llama en cada tick (10/seg)
+  // para no sobrecargar con cientos de trenes a la vez: basta con unas
+  // pocas veces por segundo para que vaya siempre al dia.
+  clusterTickCounter++;
+  if (clusterTickCounter >= 3 && movidos.length && trainLayer && trainLayer.refreshClusters) {
+    clusterTickCounter = 0;
+    trainLayer.refreshClusters(movidos);
+  }
 }
 
 /* ========== RENDER HELPERS ========== */
@@ -877,10 +953,19 @@ function getAlertSeverity(a){
   return null;
 }
 
-/* Marca de tiempo para ordenar de mas reciente a mas antigua: usa
-   activeFrom si lo trae el aviso, o si no la hora de salida del tren
-   (son cancelaciones de hoy) y en ultimo caso queda al final. */
+/* Marca de tiempo para ordenar de mas reciente a mas antigua. FALLO
+   CORREGIDO: antes se usaba activeFrom o la hora de salida del tren como
+   si fuera "cuando se comunico el aviso", pero esa hora puede caer mas
+   tarde en el dia (un tren que sale a las 17:00 no es "mas nuevo" que uno
+   que ya salio a las 14:36 solo por tener una hora de salida mayor) y
+   descolocaba el orden. Ahora se usa SIEMPRE, como primer criterio, el
+   instante en que esta app detecto el aviso por primera vez (alertSeenAt,
+   fiable al minuto gracias al refresco cada 60s). activeFrom/departure
+   solo se usan como ultimo recurso si por lo que sea aun no hay un
+   "primer visto" registrado para ese aviso (p.ej. en el primer filtrado
+   de la ventana de 48h, antes de que loadAlerts() lo guarde). */
 function getAlertTime(a){
+  if (a.id && alertSeenAt[a.id]) return alertSeenAt[a.id];
   if (a.activeFrom) { const t = new Date(a.activeFrom).getTime(); if (!isNaN(t)) return t; }
   if (a.train && a.train.departure) {
     const hoy = new Date().toISOString().slice(0,10);
